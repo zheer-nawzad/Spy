@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   ArrowLeft, ArrowRight, Check, Users, Timer, Eye, Trophy, RotateCcw, Undo2,
-  Eraser, Pencil, Moon, Sun, Plus, Minus, X, Languages, Home, Shuffle, Sparkles, LogIn,
+  Eraser, Pencil, Moon, Sun, Plus, Minus, X, Languages, Home, Shuffle, Sparkles, LogIn, RefreshCw,
 } from "lucide-react";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 
@@ -227,6 +227,9 @@ const T = {
     peekPickTitle: "کێ دەتەوێت تەماشای بکەیت؟",
     peekWatching: (name) => `تەماشاکردنی ${name}...`,
     peekNothingYet: "هێشتا هیچی نەکێشاوە.",
+    peekConnecting: "پەیوەندی دەگرێت...",
+    reconnecting: "گەڕانەوە بۆ ژوورەکە...",
+    netConnError: "پەیوەندی بە ئینتەرنێتەوە نییە. دووبارە هەوڵ بدەرەوە.",
     closeGameBtn: "کۆتایی یاری",
     closeGameConfirm: "دڵنیایت؟ هەموو یاریزانان دەگەڕێنەوە بۆ ژوورەکە.",
     netCancelBtn: "پاشگەزبوونەوە",
@@ -329,6 +332,9 @@ const T = {
     peekPickTitle: "Who do you want to watch?",
     peekWatching: (name) => `Watching ${name}...`,
     peekNothingYet: "They haven't drawn anything yet.",
+    peekConnecting: "Connecting...",
+    reconnecting: "Getting you back into the room...",
+    netConnError: "Couldn't connect. Check your internet and try again.",
     closeGameBtn: "End game",
     closeGameConfirm: "End the game for everyone and go back to the lobby?",
     netCancelBtn: "Cancel",
@@ -363,18 +369,30 @@ function buildPlayerColors(count) {
 }
 
 // Funny placeholder names for players who don't want to type their own
+// Random player names: one simple funny word each — an animal, a car, or a
+// food. No adjectives, so they sound natural in both languages.
 const FUNNY_NAMES = {
   ckb: [
-    "گورگی خەوالوو", "پشیلەی فێڵباز", "ڕێوی بەپەلە", "کەروێشکی نهێنی", "شێری بەستەنی",
-    "فیلی بچووک", "مۆرچەی پاڵەوان", "باڵندەی شاد", "پشیلەی پیتزا", "گورگی نینجا",
-    "ڕۆویی خەوالوو", "کەروێشکی خێرا", "شێری نهێنی", "فیلی گەورە", "پشیلەی پاشا",
-    "باڵندەی سەیارە", "مۆرچەی بچووک", "گورگی پاڵەوان", "کەروێشکی شاد", "ڕێوی پاشا",
+    // animals
+    "پشیلە", "مەیموون", "پەنگوین", "زەڕافە", "پاندا", "کیسەڵ", "کانگەرۆ", "کوندەپەپوو",
+    "مراوی", "ورچ", "تیمساح", "سمۆرە", "فیل", "ڕێوی", "کەروێشک", "هەڵۆ",
+    // cars
+    "فێراری", "لامبۆرگینی", "پۆرشە", "تەسلا", "پرادۆ", "لاندکروزەر", "هەمەر", "مێرسیدس",
+    "کۆرۆلا", "سۆناتا",
+    // food & funny things
+    "دۆڵمە", "کەباب", "فەلافل", "پاقلاوە", "پیتزا", "بەستەنی", "پەتاتە", "تەماتە",
+    "شووتی", "باینجان", "شەلغەم", "کێک",
   ],
   en: [
-    "Sleepy Wolf", "Ninja Cat", "Pizza King", "Agent Fox", "Donut Prince",
-    "Sneaky Rabbit", "Ice-Cream Lion", "Tiny Elephant", "Hero Ant", "Happy Bird",
-    "Captain Noodle", "Disco Llama", "Turbo Turtle", "Grumpy Panda", "Mystery Otter",
-    "Waffle Wizard", "Sir Snacksalot", "Doctor Doodle", "Agent Pancake", "Count Chuckle",
+    // animals
+    "Cat", "Monkey", "Penguin", "Giraffe", "Panda", "Turtle", "Kangaroo", "Owl",
+    "Duck", "Bear", "Crocodile", "Squirrel", "Elephant", "Fox", "Rabbit", "Llama",
+    // cars
+    "Ferrari", "Lamborghini", "Porsche", "Tesla", "Prado", "Hummer", "Mercedes", "Corolla",
+    "Sonata", "Beetle",
+    // food & funny things
+    "Dolma", "Kebab", "Falafel", "Baklava", "Pizza", "Donut", "Potato", "Tomato",
+    "Watermelon", "Eggplant", "Pickle", "Pancake",
   ],
 };
 
@@ -389,8 +407,8 @@ function pickFunnyName(lang, usedNames) {
 function rand(n) { return Math.floor(Math.random() * n); }
 
 // ---------------------------------------------------------------------------
-// Online rooms: stored as shared key/value data so every player's device can
-// read and write the same room state (polled every ~1.5s, last-write-wins).
+// Online rooms: one row per room in Supabase. Phones get changes in real time
+// (plus a slow safety poll) and update only the piece they changed.
 // ---------------------------------------------------------------------------
 const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
 function genRoomCode() {
@@ -399,26 +417,185 @@ function genRoomCode() {
   return c;
 }
 
+// loadRoom: the room object, null when no such room exists, or undefined when
+// it could not be checked (network error) — callers must not treat a failed
+// check as "room gone".
 async function loadRoom(code) {
-  if (!supabase) return null;
+  if (!supabase) return undefined;
   try {
     const { data, error } = await supabase.from("rooms").select("data").eq("code", code).maybeSingle();
-    if (error || !data) return null;
+    if (error) return undefined;
+    if (!data) return null;
     return data.data;
   } catch (e) {
-    return null;
+    return undefined;
   }
 }
+// Every saved version gets a stamp larger than the one before it, so phones can
+// always tell a newer room from an older one, whatever their clocks say.
+function nextStamp(prev) { return Math.max(Date.now(), (Number(prev) || 0) + 1); }
 async function saveRoom(obj) {
-  obj.updatedAt = Date.now();
-  if (!supabase) return obj;
+  obj.updatedAt = nextStamp(obj.updatedAt);
+  if (!supabase) return false;
   try {
-    await supabase.from("rooms").upsert({ code: obj.code, data: obj, updated_at: new Date().toISOString() });
+    const { error } = await supabase.from("rooms").upsert({ code: obj.code, data: obj, updated_at: new Date().toISOString() });
+    return !error;
   } catch (e) {
-    // best-effort — the optimistic local state still reflects the action
+    return false;
   }
-  return obj;
 }
+
+// ---------------------------------------------------------------------------
+// Partial room updates. Each one changes only its own piece of the room on the
+// server (supabase-update-2.sql), so two phones saving at the same moment can
+// never erase each other's drawing, vote or "ready". If those SQL functions are
+// not installed yet, it falls back to read-change-save of the whole room.
+// ---------------------------------------------------------------------------
+let rpcMode = "unknown"; // unknown | rpc | fallback
+function isMissingFnError(error) {
+  const t = `${(error && error.code) || ""} ${(error && error.message) || ""}`;
+  return /PGRST202|42883|could not find the function|function .* does not exist/i.test(t);
+}
+async function callRpc(name, args) {
+  if (!supabase || rpcMode === "fallback") return { ok: false, fallback: true };
+  try {
+    const { data, error } = await supabase.rpc(name, args);
+    if (!error) { rpcMode = "rpc"; return { ok: true, data }; }
+    if (isMissingFnError(error)) { rpcMode = "fallback"; return { ok: false, fallback: true }; }
+    return { ok: false };
+  } catch (e) {
+    return { ok: false };
+  }
+}
+async function roomSetPath(code, path, value) {
+  const r = await callRpc("room_set_path", { p_code: code, p_path: path, p_value: value });
+  if (r.ok) return r.data !== false;
+  if (!r.fallback) return false;
+  const fresh = await loadRoom(code);
+  if (!fresh) return false;
+  let node = fresh;
+  for (let i = 0; i < path.length - 1; i++) {
+    if (!node[path[i]] || typeof node[path[i]] !== "object" || Array.isArray(node[path[i]])) node[path[i]] = {};
+    node = node[path[i]];
+  }
+  node[path[path.length - 1]] = value;
+  return saveRoom(fresh);
+}
+async function roomMerge(code, patch, guardKey = null, guardVal = null) {
+  const r = await callRpc("room_merge", {
+    p_code: code, p_patch: patch,
+    p_guard_key: guardKey, p_guard_val: guardVal == null ? null : String(guardVal),
+  });
+  if (r.ok) return r.data !== false;
+  if (!r.fallback) return false;
+  const fresh = await loadRoom(code);
+  if (!fresh) return false;
+  if (guardKey && String(fresh[guardKey]) !== String(guardVal)) return false;
+  Object.assign(fresh, patch);
+  return saveRoom(fresh);
+}
+async function roomAddPlayer(code, player) {
+  const r = await callRpc("room_add_player", { p_code: code, p_player: player });
+  if (r.ok) return r.data !== false;
+  if (!r.fallback) return false;
+  const fresh = await loadRoom(code);
+  if (!fresh || fresh.phase !== "lobby") return false;
+  const list = fresh.players || [];
+  if (list.some((p) => p.id === player.id)) return true;
+  if (list.length >= 10) return false;
+  fresh.players = [...list, player];
+  return saveRoom(fresh);
+}
+
+async function roomRemovePlayer(code, playerId) {
+  const r = await callRpc("room_remove_player", { p_code: code, p_id: playerId });
+  if (r.ok) return r.data !== false;
+  if (!r.fallback) return false;
+  const fresh = await loadRoom(code);
+  if (!fresh || fresh.phase !== "lobby") return false;
+  fresh.players = (fresh.players || []).filter((p) => p.id !== playerId);
+  if (fresh.hostId === playerId && fresh.players.length) fresh.hostId = fresh.players[0].id;
+  return saveRoom(fresh);
+}
+
+// Identifies one game in a room (changes on every Start / Play again), so
+// remembered actions from an earlier game are never replayed into a new one.
+function gameKeyOf(r) {
+  if (!r) return "";
+  return r.gameId || `legacy:${r.round}:${r.spyIndex}:${r.locIndex}`;
+}
+function newGameId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function readyCountOf(r) {
+  if (!r) return 0;
+  return new Set([...(r.readyIds || []), ...Object.keys(r.ready || {})]).size;
+}
+function isReadyIn(r, id) {
+  return !!r && ((r.readyIds || []).includes(id) || !!(r.ready || {})[id]);
+}
+
+// ---------------------------------------------------------------------------
+// Saved on the phone, so a refresh puts you back where you were.
+// ---------------------------------------------------------------------------
+const SESSION_KEY = "bz-session-v1";
+const OFFLINE_KEY = "bz-offline-v1";
+const PENDING_KEY = "bz-pending-v1";
+const WIP_KEY = "bz-wip-v1";
+function readJSON(key) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+function writeJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
+}
+function removeKey(key) {
+  try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+}
+// Who this tab is. Kept per tab (sessionStorage) so two tabs on one computer
+// are two different players. A brand-new tab only takes over the saved
+// session if no other open tab is using it right now (e.g. the phone's
+// browser closed the tab in the background).
+const TAB_KEY = "bz-tab-v1";
+const ALIVE_PREFIX = "bz-alive-";
+function readTab() {
+  try { const v = sessionStorage.getItem(TAB_KEY); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+function writeTab(v) {
+  try { sessionStorage.setItem(TAB_KEY, JSON.stringify(v)); } catch (e) { /* ignore */ }
+}
+function pickSession() {
+  const shared = readJSON(SESSION_KEY) || {};
+  const tab = readTab();
+  if (tab && tab.myId) return { ...shared, ...tab };
+  const aliveAt = shared.myId ? Number(readJSON(ALIVE_PREFIX + shared.myId)) || 0 : 0;
+  if (shared.myId && Date.now() - aliveAt > 6000) return shared; // nobody else is using it
+  // another tab is using that player — this tab is a new player
+  return { lang: shared.lang, myName: shared.myName };
+}
+const SAVED_SESSION = pickSession();
+const SAVED_OFFLINE = readJSON(OFFLINE_KEY) || {};
+
+// The spy's look at another player's board.
+const PEEK_MS = 5000;
+// After the timer runs out, the host waits this long for late drawings
+// (e.g. a phone that was refreshing) before showing the gallery anyway.
+const LATE_GRACE_MS = 10000;
+
+// A small JPEG of the board for the live spy view (light enough to stream).
+let peekScratch = null;
+function captureSmall(canvas, bg) {
+  if (!canvas || !canvas.width || !canvas.height) return null;
+  const scale = Math.min(1, 360 / canvas.width);
+  const w = Math.max(1, Math.round(canvas.width * scale));
+  const h = Math.max(1, Math.round(canvas.height * scale));
+  if (!peekScratch) peekScratch = document.createElement("canvas");
+  peekScratch.width = w;
+  peekScratch.height = h;
+  const x = peekScratch.getContext("2d");
+  x.fillStyle = bg;
+  x.fillRect(0, 0, w, h);
+  x.drawImage(canvas, 0, 0, w, h);
+  return peekScratch.toDataURL("image/jpeg", 0.6);
+}
+
 function makeRoom(code, hostId, hostName) {
   return {
     code, hostId,
@@ -429,8 +606,7 @@ function makeRoom(code, hostId, hostName) {
     readyIds: [], drawerIdx: 0, turnsTaken: 0,
     drawings: {}, relayCanvas: null, relayLog: [],
     votes: {},
-    liveSnapshots: {}, peekUsed: false, // legacy field, unused — kept for old room compatibility
-    peekTargetId: null, peekUntil: null, peekFrame: null, // spy peek, classic online mode only
+    ready: {}, peekUsed: false, gameId: null,
     drawStartedAt: null, turnStartedAt: null, // shared clock for the drawing timer
   };
 }
@@ -540,7 +716,7 @@ function SpyEmblem({ size = 96 }) {
 
 export default function App() {
   // ---- language ----
-  const [lang, setLang] = useState("ckb"); // ckb | en
+  const [lang, setLang] = useState(SAVED_SESSION.lang === "en" ? "en" : "ckb"); // ckb | en
   const s = T[lang];
   const dir = s.dir;
   const ForwardIcon = dir === "rtl" ? ArrowLeft : ArrowRight;
@@ -548,24 +724,38 @@ export default function App() {
   const locs = LOCATIONS[lang];
 
   // ---- top-level: offline (this device) vs online (room code) ----
-  const [appMode, setAppMode] = useState("menu"); // menu | offline | online
+  const [appMode, setAppMode] = useState(() => {
+    // come back to whatever was on screen before a refresh
+    if (SAVED_SESSION.appMode === "online") return "online";
+    if (SAVED_SESSION.appMode === "offline") return "offline";
+    return "menu";
+  }); // menu | offline | online
 
   // ---- online ----
-  const [myId] = useState(() => "p" + Math.random().toString(36).slice(2, 9));
-  const [myName, setMyName] = useState("");
+  // the same player id after a refresh, so the room still recognises this phone
+  const [myId] = useState(() => SAVED_SESSION.myId || "p" + Math.random().toString(36).slice(2, 9));
+  const [myName, setMyName] = useState(SAVED_SESSION.myName || "");
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [netScreen, setNetScreen] = useState("landing"); // landing | create | join | (then mirrors room.phase)
   const [netLandingStep, setNetLandingStep] = useState("choose"); // choose | create | join
   const [room, setRoom] = useState(null);
-  const [roomCode, setRoomCode] = useState("");
+  const [roomCode, setRoomCode] = useState(SAVED_SESSION.appMode === "online" ? SAVED_SESSION.roomCode || "" : "");
   const [netError, setNetError] = useState("");
   const [netBusy, setNetBusy] = useState(false);
   const [netRevealFlipped, setNetRevealFlipped] = useState(false);
   const [storageMissing, setStorageMissing] = useState(false);
   const [netTimeLeft, setNetTimeLeft] = useState(0);
-  const lastLocalWriteRef = useRef(0); // guards against stale polls right after our own write
   const roomRef = useRef(null); // always the latest room, for use inside timers/closures
   roomRef.current = room;
+  // the room exactly as the server last sent it (no local guesses mixed in);
+  // the host decides phase changes from this, never from optimistic state
+  const serverRoomRef = useRef(null);
+  // my own actions in the current game (drawing / vote / ready / peek used),
+  // kept until the server has them, and re-sent if they ever go missing
+  const pendingRef = useRef(readJSON(PENDING_KEY) || {});
+  const retryAtRef = useRef(0);
+  const advancingRef = useRef(null);
+  const channelRef = useRef(null);
 
   const netCanvasRef = useRef(null);
   const netCtxRef = useRef(null);
@@ -573,40 +763,43 @@ export default function App() {
   const netLastPointRef = useRef({ x: 0, y: 0 });
   const netHistoryRef = useRef([]);
   const netStrokeBackupRef = useRef(null); // last known-good capture, taken during pointer events
+  const netBoardLoadingRef = useRef(false);
 
   // ---- setup ----
-  const [mode, setMode] = useState("classic"); // classic | relay
-  const [players, setPlayers] = useState(["", "", "", ""]);
-  const [turnsPerPlayer, setTurnsPerPlayer] = useState(3);
-  const [boardColor, setBoardColor] = useState("dark"); // dark | light
-  const [timerSec, setTimerSec] = useState(60);
+  const [mode, setMode] = useState(SAVED_OFFLINE.mode === "relay" ? "relay" : "classic"); // classic | relay
+  const [players, setPlayers] = useState(Array.isArray(SAVED_OFFLINE.players) && SAVED_OFFLINE.players.length >= 3 ? SAVED_OFFLINE.players : ["", "", "", ""]);
+  const [turnsPerPlayer, setTurnsPerPlayer] = useState(SAVED_OFFLINE.turnsPerPlayer || 3);
+  const [boardColor, setBoardColor] = useState(SAVED_OFFLINE.boardColor === "light" ? "light" : "dark"); // dark | light
+  const [timerSec, setTimerSec] = useState(typeof SAVED_OFFLINE.timerSec === "number" ? SAVED_OFFLINE.timerSec : 60);
 
   // ---- game flow ----
-  const [phase, setPhase] = useState("setup"); // setup | reveal | draw | gallery | vote | end
-  const [round, setRound] = useState(1);
-  const [spyIndex, setSpyIndex] = useState(0);
-  const [locIndex, setLocIndex] = useState(0);
-  const [playerColors, setPlayerColors] = useState([]); // assigned at game start
+  const [phase, setPhase] = useState(SAVED_OFFLINE.phase || "setup"); // setup | reveal | draw | gallery | vote | end
+  const [round, setRound] = useState(SAVED_OFFLINE.round || 1);
+  const [spyIndex, setSpyIndex] = useState(SAVED_OFFLINE.spyIndex || 0);
+  const [locIndex, setLocIndex] = useState(SAVED_OFFLINE.locIndex || 0);
+  const [playerColors, setPlayerColors] = useState(SAVED_OFFLINE.playerColors || []); // assigned at game start
+  const [offGameId, setOffGameId] = useState(SAVED_OFFLINE.offGameId || "");
   const spyClue = CATEGORY_HINTS[lang][CATEGORY_OF[locIndex]];
 
   // ---- reveal ----
-  const [revealIdx, setRevealIdx] = useState(0);
+  const [revealIdx, setRevealIdx] = useState(SAVED_OFFLINE.revealIdx || 0);
   const [revealFlipped, setRevealFlipped] = useState(false);
 
   // ---- draw ----
-  const [drawerIdx, setDrawerIdx] = useState(0);
-  const [turnsTaken, setTurnsTaken] = useState(0); // relay only
-  const [turnStarted, setTurnStarted] = useState(false);
-  const [drawings, setDrawings] = useState({}); // classic: {idx: dataURL}
-  const [relaySnapshots, setRelaySnapshots] = useState([]); // [{idx, dataURL}]
+  const [drawerIdx, setDrawerIdx] = useState(SAVED_OFFLINE.drawerIdx || 0);
+  const [turnsTaken, setTurnsTaken] = useState(SAVED_OFFLINE.turnsTaken || 0); // relay only
+  const [turnStarted, setTurnStarted] = useState(!!SAVED_OFFLINE.turnStarted);
+  const [drawings, setDrawings] = useState(SAVED_OFFLINE.drawings || {}); // classic: {idx: dataURL}
+  const [relaySnapshots, setRelaySnapshots] = useState(SAVED_OFFLINE.relaySnapshots || []); // [{idx, dataURL}]
+  const [turnClock, setTurnClock] = useState(SAVED_OFFLINE.turnClock || null); // {key, deadline} — survives a refresh
   const [timeLeft, setTimeLeft] = useState(0);
   const [penColor, setPenColor] = useState(PEN_COLORS[1]);
   const [penSize, setPenSize] = useState(BRUSH_SIZES[1]);
   const [eraser, setEraser] = useState(false);
 
   // ---- vote ----
-  const [voterIdx, setVoterIdx] = useState(0);
-  const [votes, setVotes] = useState({});
+  const [voterIdx, setVoterIdx] = useState(SAVED_OFFLINE.voterIdx || 0);
+  const [votes, setVotes] = useState(SAVED_OFFLINE.votes || {});
 
   const canvasRef = useRef(null);
   const ctxRef = useRef(null);
@@ -628,8 +821,38 @@ export default function App() {
   const netIsMyTurn = room && room.mode === "relay" && netDrawerId === myId;
 
   // ------------------------------------------------------------------------
-  // Online: subscribe to real-time changes on this room (Supabase Realtime)
-  // instead of polling — near-instant sync between players.
+  // My own actions, layered on top of the server's room until the server has
+  // them. This is what stops a sent drawing from "reopening": even if a room
+  // update arrives that doesn't include it yet, this phone still shows it as
+  // sent, and re-sends it (see the safety net below).
+  // ------------------------------------------------------------------------
+  function withPending(r) {
+    const pd = pendingRef.current;
+    if (!r || !pd || !pd.gameKey || pd.gameKey !== gameKeyOf(r)) return r;
+    let out = r;
+    if (pd.ready && out.phase === "reveal" && !isReadyIn(out, myId)) {
+      out = { ...out, ready: { ...(out.ready || {}), [myId]: true } };
+    }
+    if (pd.drawing && out.phase === "draw" && out.mode === "classic" && !(out.drawings || {})[myId]) {
+      out = { ...out, drawings: { ...(out.drawings || {}), [myId]: pd.drawing } };
+    }
+    if (pd.vote && out.phase === "vote" && !(out.votes || {})[myId]) {
+      out = { ...out, votes: { ...(out.votes || {}), [myId]: pd.vote } };
+    }
+    if (pd.peekUsed && !out.peekUsed) out = { ...out, peekUsed: true };
+    return out;
+  }
+  function rememberPending(gameKey, patch) {
+    const pd = pendingRef.current && pendingRef.current.gameKey === gameKey ? pendingRef.current : { gameKey };
+    pendingRef.current = { ...pd, ...patch };
+    writeJSON(PENDING_KEY, pendingRef.current);
+    retryAtRef.current = Date.now();
+    setRoom((r) => withPending(r));
+  }
+
+  // ------------------------------------------------------------------------
+  // Online: subscribe to real-time changes on this room (Supabase Realtime),
+  // plus a slow safety poll in case a change is ever missed.
   // ------------------------------------------------------------------------
   useEffect(() => {
     if (appMode !== "online" || !roomCode) return;
@@ -638,117 +861,181 @@ export default function App() {
       return;
     }
     let cancelled = false;
+    serverRoomRef.current = null;
 
-    const applyIncoming = (incomingObj) => {
-      if (cancelled || !incomingObj) return;
-      setRoom((cur) => {
-        if (!cur) return incomingObj;
-        const incoming = incomingObj.updatedAt || 0;
-        const local = cur.updatedAt || 0;
-        // Right after we write, an update that was already in flight can carry the
-        // OLD room and snap our change back. Ignore anything older than what we have
-        // during that short window.
-        const justWrote = Date.now() - lastLocalWriteRef.current < 4000;
-        if (justWrote && incoming < local) return cur;
-        if (incoming === local) return cur; // unchanged — don't churn re-renders
-        return incomingObj;
-      });
+    const goBackToStart = (msg) => {
+      cancelled = true;
+      serverRoomRef.current = null;
+      setRoom(null);
+      setRoomCode("");
+      setNetScreen("landing");
+      setNetLandingStep("choose");
+      setNetError(msg);
+    };
+    const applyIncoming = (incoming) => {
+      if (cancelled || !incoming || (incoming.code && incoming.code !== roomCode)) return;
+      const cur = serverRoomRef.current;
+      // only ever move forward: an older copy (a slow poll, an out-of-order
+      // update) is ignored instead of undoing newer changes
+      if (cur && (Number(incoming.updatedAt) || 0) <= (Number(cur.updatedAt) || 0)) return;
+      if (Array.isArray(incoming.players) && !incoming.players.some((p) => p.id === myId)) {
+        // this phone is no longer one of the room's players
+        goBackToStart("");
+        return;
+      }
+      serverRoomRef.current = incoming;
+      setRoom(withPending(incoming));
     };
 
     const init = async () => {
       const r = await loadRoom(roomCode);
+      if (cancelled) return;
+      if (r === null) {
+        // the room no longer exists (or this code was never valid)
+        goBackToStart(s.roomNotFound);
+        return;
+      }
       applyIncoming(r);
     };
     init();
 
     const channel = supabase
-      .channel(`room-${roomCode}`)
+      .channel(`room-${roomCode}`, { config: { broadcast: { self: false } } })
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "rooms", filter: `code=eq.${roomCode}` },
         (payload) => applyIncoming(payload.new && payload.new.data)
       )
+      // live spy view: these go phone-to-phone and are never saved
+      .on("broadcast", { event: "peek-req" }, ({ payload }) => {
+        if (!payload || payload.target !== myId) return;
+        const ms = Math.max(0, Math.min(Number(payload.ms) || 0, PEEK_MS + 1500));
+        peekStreamRef.current = { to: payload.from, until: Date.now() + ms };
+        peekDirtyRef.current = true;
+      })
+      .on("broadcast", { event: "peek-frame" }, ({ payload }) => {
+        if (!payload || payload.to !== myId) return;
+        setPeekFrame({ from: payload.from, img: payload.img || null, sent: !!payload.sent, at: Date.now() });
+      })
       .subscribe();
+    channelRef.current = channel;
 
-    // fallback safety-net poll in case a realtime event is ever missed
     const id = setInterval(init, 2500);
+    // come back up to date straight away when the phone wakes up
+    const onVisible = () => { if (!document.hidden) init(); };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       cancelled = true;
       clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      channelRef.current = null;
       supabase.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appMode, roomCode]);
-
-  // every local write goes through here so the realtime guard above knows about it
-  function netSave(obj) {
-    lastLocalWriteRef.current = Date.now();
-    return saveRoom(obj);
-  }
 
   // the room's phase is the single source of truth once everyone has joined
   useEffect(() => {
     if (room && room.phase) setNetScreen(room.phase);
   }, [room]);
 
-  // host-only: auto-advance the phase once every player has reached the
-  // milestone for the current phase (ready / submitted / voted). The "due"
-  // check runs against the room we already have (from realtime) — the fresh
-  // read right before writing is only to avoid clobbering a concurrent
-  // change, not to re-derive the same condition (which could subtly miss
-  // a match between two slightly different fetches and silently do nothing).
+  // a new game (Start / Play again) always begins with the secret card face down
+  const netGameKey = gameKeyOf(room);
   useEffect(() => {
-    if (appMode !== "online" || !room || !isNetHost) return;
-    let nextPhase = null;
-    if (room.phase === "reveal" && (room.readyIds || []).length >= room.players.length) {
-      nextPhase = "draw";
-    } else if (room.phase === "draw" && room.mode === "classic" && Object.keys(room.drawings || {}).length >= room.players.length) {
-      nextPhase = "gallery";
-    } else if (room.phase === "draw" && room.mode === "relay" && room.turnsTaken >= room.players.length * room.turnsPerPlayer) {
-      nextPhase = "gallery";
-    } else if (room.phase === "vote" && Object.keys(room.votes || {}).length >= room.players.length) {
-      nextPhase = "end";
-    }
-    if (!nextPhase) return;
-    const expectedPhase = room.phase;
-    (async () => {
-      const fresh = await loadRoom(roomCode);
-      const base = fresh || room;
-      if (base.phase !== expectedPhase) return; // someone already moved it on
-      const merged = { ...base, phase: nextPhase };
-      // Union only the field that actually matters for THIS transition, and
-      // only with what we already have locally (from realtime) — not
-      // blanket-merged every time. Merging drawings/votes/readyIds
-      // unconditionally on every transition (including reveal→draw, right
-      // after a fresh round reset them to {}) risked resurrecting stale
-      // leftovers from a previous round via a lagging fetch, making a
-      // player look like they'd already submitted before they'd drawn
-      // anything at all.
-      if (nextPhase === "draw") {
-        merged.readyIds = Array.from(new Set([...(base.readyIds || []), ...(room.readyIds || [])]));
-        // stamp a single shared start time — every client computes the
-        // countdown from this instead of timing itself, so there's no way
-        // for one device's timer to drift or reset independently
-        merged.drawStartedAt = Date.now();
-        if (merged.mode === "relay") merged.turnStartedAt = Date.now();
-      } else if (nextPhase === "gallery") {
-        // a submission that arrived via realtime but hadn't yet landed in
-        // this fetch must not get silently dropped by trusting fresh alone
-        merged.drawings = { ...(base.drawings || {}), ...(room.drawings || {}) };
-        // the peek feature only matters during drawing — drop the
-        // accumulated in-progress data now that we're leaving it
-        merged.liveSnapshots = {};
-        merged.peekTargetId = null;
-        merged.peekUntil = null;
-        merged.peekFrame = null;
-      } else if (nextPhase === "end") {
-        merged.votes = { ...(base.votes || {}), ...(room.votes || {}) };
-      }
-      setRoom(merged);
-      await netSave(merged);
-    })();
+    setNetRevealFlipped(false);
+    setNetPeekWatching(null);
+    setNetPeekPicking(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, isNetHost]);
+  }, [netGameKey]);
+
+  // ------------------------------------------------------------------------
+  // Safety net: if the server is missing something this phone already did in
+  // this game (its drawing, vote or "ready"), send it again.
+  // ------------------------------------------------------------------------
+  useEffect(() => {
+    if (appMode !== "online" || !roomCode) return;
+    const tick = () => {
+      const srv = serverRoomRef.current;
+      const pd = pendingRef.current;
+      if (!srv || !pd || !pd.gameKey || pd.gameKey !== gameKeyOf(srv)) return;
+      if (Date.now() - retryAtRef.current < 1800) return;
+      if (pd.drawing && srv.phase === "draw" && srv.mode === "classic" && !(srv.drawings || {})[myId]) {
+        retryAtRef.current = Date.now();
+        roomSetPath(roomCode, ["drawings", myId], pd.drawing);
+      } else if (pd.ready && srv.phase === "reveal" && !isReadyIn(srv, myId)) {
+        retryAtRef.current = Date.now();
+        roomSetPath(roomCode, ["ready", myId], true);
+      } else if (pd.vote && srv.phase === "vote" && !(srv.votes || {})[myId]) {
+        retryAtRef.current = Date.now();
+        roomSetPath(roomCode, ["votes", myId], pd.vote);
+      }
+    };
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appMode, roomCode]);
+
+  // ------------------------------------------------------------------------
+  // Host only: move the game on when everyone is done. Decided from the
+  // server's room (never from optimistic local state), and saved with a
+  // guard so it only happens if the room is still in the phase it saw.
+  // ------------------------------------------------------------------------
+  useEffect(() => {
+    if (appMode !== "online" || !roomCode || !isNetHost) return;
+    const check = () => {
+      const srv = serverRoomRef.current;
+      if (!srv || !Array.isArray(srv.players) || srv.hostId !== myId) return;
+      const allIds = srv.players.map((p) => p.id);
+      const gone = srv.left || {};
+      // players who left the game are not waited for
+      const ids = allIds.filter((id) => !gone[id]);
+      const now = Date.now();
+      let patch = null;
+      let guardKey = "phase";
+      let guardVal = srv.phase;
+
+      if (srv.phase === "reveal" && ids.every((id) => isReadyIn(srv, id))) {
+        patch = { phase: "draw", drawStartedAt: now };
+        if (srv.mode === "relay") patch.turnStartedAt = now;
+      } else if (srv.phase === "draw" && srv.mode === "classic") {
+        const all = ids.every((id) => (srv.drawings || {})[id] !== undefined);
+        const late = srv.timerSec > 0 && srv.drawStartedAt && now > srv.drawStartedAt + srv.timerSec * 1000 + LATE_GRACE_MS;
+        if (all || late) patch = { phase: "gallery" };
+      } else if (srv.phase === "draw" && srv.mode === "relay") {
+        const total = allIds.length * srv.turnsPerPlayer;
+        const drawerGone = !!gone[allIds[srv.drawerIdx]];
+        if ((srv.turnsTaken || 0) >= total || ids.length === 0) {
+          patch = { phase: "gallery" };
+        } else if (drawerGone || (srv.timerSec > 0 && srv.turnStartedAt && now > srv.turnStartedAt + srv.timerSec * 1000 + LATE_GRACE_MS)) {
+          // the drawer left, or their phone is gone (closed, no signal): skip their turn
+          const turnsTaken = (srv.turnsTaken || 0) + 1;
+          patch = {
+            relayLog: [...(srv.relayLog || []), allIds[srv.drawerIdx]],
+            turnsTaken,
+            drawerIdx: turnsTaken % allIds.length,
+            turnStartedAt: now,
+            phase: turnsTaken >= total ? "gallery" : "draw",
+          };
+          guardKey = "turnsTaken";
+          guardVal = srv.turnsTaken || 0;
+        }
+      } else if (srv.phase === "vote" && ids.every((id) => (srv.votes || {})[id] !== undefined)) {
+        patch = { phase: "end" };
+      }
+      if (!patch) return;
+      const key = `${gameKeyOf(srv)}|${srv.phase}|${srv.turnsTaken || 0}`;
+      if (advancingRef.current === key) return; // already sent, waiting for the server
+      advancingRef.current = key;
+      roomMerge(roomCode, patch, guardKey, guardVal).finally(() => {
+        setTimeout(() => { if (advancingRef.current === key) advancingRef.current = null; }, 3000);
+      });
+    };
+    check();
+    const id = setInterval(check, 1000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appMode, roomCode, isNetHost, room]);
 
   // net canvas: (re)initialize whenever it's relevant to draw — a fresh
   // private canvas each classic turn, or the live shared board on your relay turn
@@ -758,7 +1045,8 @@ export default function App() {
     const raf = requestAnimationFrame(() => netSetupCanvas());
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appMode, netScreen, room && room.mode, room && room.drawerIdx, room && room.turnsTaken]);
+  }, [appMode, netScreen, room && room.mode, room && room.drawerIdx, room && room.turnsTaken,
+      !!(room && room.drawings && room.drawings[myId]), gameKeyOf(room)]);
 
   function netSetupCanvas() {
     const canvas = netCanvasRef.current;
@@ -778,10 +1066,28 @@ export default function App() {
     netCtxRef.current = ctx;
     netHistoryRef.current = [];
     netStrokeBackupRef.current = null;
+    netBoardLoadingRef.current = false;
     if (room.mode === "relay" && room.relayCanvas) {
+      // no drawing until the shared board is on screen, or earlier lines
+      // could be left out of what gets sent
+      netBoardLoadingRef.current = true;
       const img = new Image();
-      img.onload = () => ctx.drawImage(img, 0, 0, rect.width, rect.height);
+      img.onload = () => { ctx.drawImage(img, 0, 0, rect.width, rect.height); netBoardLoadingRef.current = false; };
+      img.onerror = () => { netBoardLoadingRef.current = false; };
       img.src = room.relayCanvas;
+    } else if (room.mode === "classic") {
+      // after a refresh, put back what this player had already drawn
+      const wip = readJSON(WIP_KEY);
+      if (wip && wip.img && wip.gameKey === gameKeyOf(room)) {
+        const img = new Image();
+        img.onload = () => {
+          if (netCtxRef.current !== ctx) return;
+          ctx.drawImage(img, 0, 0, rect.width, rect.height);
+          netStrokeBackupRef.current = wip.img;
+          peekDirtyRef.current = true;
+        };
+        img.src = wip.img;
+      }
     }
   }
 
@@ -813,7 +1119,7 @@ export default function App() {
   function netHandlePointerDown(e) {
     e.preventDefault();
     const ctx = netCtxRef.current;
-    if (!ctx) return;
+    if (!ctx || netBoardLoadingRef.current) return;
     netPushHistory();
     netDrawingRef.current = true;
     const pos = netGetPos(e);
@@ -824,6 +1130,7 @@ export default function App() {
     ctx.arc(pos.x, pos.y, (eraser ? penSize * 1.6 : penSize) / 2, 0, Math.PI * 2);
     ctx.fill();
     netCaptureBackup();
+    netPeekStrokeTick();
   }
   function netHandlePointerMove(e) {
     if (!netDrawingRef.current) return;
@@ -839,21 +1146,33 @@ export default function App() {
     ctx.stroke();
     netLastPointRef.current = pos;
     netCaptureBackup();
+    netPeekStrokeTick();
   }
   async function netHandlePointerUp(e) {
     if (!netDrawingRef.current) return;
     e.preventDefault();
     netDrawingRef.current = false;
     netCaptureBackup();
+    netPeekStrokeTick(true);
     if (room.mode === "relay") {
       await netFinishRelayTurn();
+    } else {
+      netSaveWip();
     }
+  }
+  function netSaveWip() {
+    const cur = roomRef.current;
+    if (!cur || !netStrokeBackupRef.current) return;
+    writeJSON(WIP_KEY, { gameKey: gameKeyOf(cur), img: netStrokeBackupRef.current });
   }
   function netHandleUndo() {
     const ctx = netCtxRef.current;
     if (!ctx || netHistoryRef.current.length === 0) return;
     const prev = netHistoryRef.current.pop();
     ctx.putImageData(prev, 0, 0);
+    netCaptureBackup();
+    netPeekStrokeTick(true);
+    if (roomRef.current && roomRef.current.mode === "classic") netSaveWip();
   }
 
   // ---- online drawing timer ----
@@ -911,49 +1230,91 @@ export default function App() {
   }, [netTimerActive, netTimerKey]);
 
   // ---- spy peek (classic online mode) ----
-  // Every player who's still drawing (hasn't submitted) periodically pushes
-  // a snapshot of their own canvas. This is simpler and much harder to break
-  // than a "start streaming only once targeted" handshake — there's no
-  // signal that has to arrive at exactly the right moment for it to work.
-  // When the Spy picks someone to watch, the overlay just reads whichever
-  // player's snapshot that is, live, as it keeps updating in the background.
-  const netBroadcastActive =
-    appMode === "online" && netScreen === "draw" && !!room && room.mode === "classic" && !netMySubmitted;
-  useEffect(() => {
-    if (!netBroadcastActive) return;
-    const id = setInterval(() => {
-      const cur = roomRef.current;
-      // use the in-event backup, NOT a fresh canvas read — reading the live
-      // canvas from this timer is exactly what returns blank on mobile after
-      // the tab is backgrounded. The backup was captured during the last
-      // real pointer event, where the read is reliable.
-      const dataURL = netStrokeBackupRef.current;
-      if (!cur || !dataURL) return;
-      if (cur.liveSnapshots && cur.liveSnapshots[myId] === dataURL) return; // nothing new to send
-      const merged = { ...cur, liveSnapshots: { ...(cur.liveSnapshots || {}), [myId]: dataURL } };
-      setRoom(merged);
-      netSave(merged);
-    }, 500);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [netBroadcastActive]);
-
+  // The spy picks one player, once per game. From that moment, for PEEK_MS,
+  // that player's phone streams small pictures of its board straight to the
+  // spy's phone (Realtime broadcast — never saved to the room, so it can't
+  // disturb anyone's drawing). The spy sees the drawing live as it happens.
   const [netPeekPicking, setNetPeekPicking] = useState(false);
   const [netCloseConfirming, setNetCloseConfirming] = useState(false);
-  const [netPeekWatching, setNetPeekWatching] = useState(null); // { id, name } | null
+  const [netPeekWatching, setNetPeekWatching] = useState(null); // { id, name, until } | null
+  const [peekFrame, setPeekFrame] = useState(null); // { from, img, sent, at }
+  const [peekNow, setPeekNow] = useState(0);
+  const peekStreamRef = useRef(null); // { to, until } while someone is watching me
+  const peekDirtyRef = useRef(false);
+  const peekLastSentRef = useRef({ at: 0, img: null });
+
+  function netSendBroadcast(event, payload) {
+    const ch = channelRef.current;
+    if (!ch) return;
+    try { ch.send({ type: "broadcast", event, payload }); } catch (e) { /* ignore */ }
+  }
+  // Called from inside pointer events (where reading the canvas is reliable
+  // on phones). Sends a fresh frame at most every 150ms while being watched.
+  function netPeekStrokeTick(force = false) {
+    peekDirtyRef.current = true;
+    const st = peekStreamRef.current;
+    if (!st || Date.now() > st.until) return;
+    if (!force && Date.now() - peekLastSentRef.current.at < 150) return;
+    netPeekSendFrame();
+  }
+  function netPeekSendFrame() {
+    const st = peekStreamRef.current;
+    const cur = roomRef.current;
+    if (!st || !cur) return;
+    const sent = !!(cur.drawings && cur.drawings[myId]);
+    let img = null;
+    if (!sent && netCanvasRef.current) {
+      img = peekDirtyRef.current || !peekLastSentRef.current.img
+        ? captureSmall(netCanvasRef.current, netBoardBg)
+        : peekLastSentRef.current.img;
+    }
+    peekDirtyRef.current = false;
+    peekLastSentRef.current = { at: Date.now(), img };
+    netSendBroadcast("peek-frame", { from: myId, to: st.to, img, sent });
+  }
+  // While being watched: keep frames coming even when not drawing (so the
+  // spy's view is never empty), and pick up any strokes not yet sent.
+  useEffect(() => {
+    if (appMode !== "online" || !roomCode) return;
+    const id = setInterval(() => {
+      const st = peekStreamRef.current;
+      if (!st) return;
+      if (Date.now() > st.until) { peekStreamRef.current = null; return; }
+      if (document.hidden) return;
+      const since = Date.now() - peekLastSentRef.current.at;
+      if ((peekDirtyRef.current && since >= 150) || since >= 800) netPeekSendFrame();
+    }, 150);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appMode, roomCode]);
+
+  // Spy side: keep asking for frames during the look, then close it.
+  useEffect(() => {
+    if (!netPeekWatching) return;
+    const ask = () => {
+      const left = netPeekWatching.until - Date.now();
+      setPeekNow(Date.now());
+      if (left <= 0) { setNetPeekWatching(null); setPeekFrame(null); return; }
+      netSendBroadcast("peek-req", { target: netPeekWatching.id, from: myId, ms: left });
+    };
+    ask();
+    const id = setInterval(ask, 500);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [netPeekWatching]);
 
   function netOpenPeekPicker() {
     setNetPeekPicking(true);
   }
-  async function netPeekAt(targetId, targetName) {
-    setNetPeekPicking(false);
-    setNetPeekWatching({ id: targetId, name: targetName });
-    setTimeout(() => setNetPeekWatching(null), 5000);
+  function netPeekAt(targetId, targetName) {
     const cur = roomRef.current;
-    if (!cur) return;
-    const merged = { ...cur, peekUsed: true };
-    setRoom(merged);
-    netSave(merged);
+    setNetPeekPicking(false);
+    if (!cur || cur.peekUsed) return;
+    setPeekFrame(null);
+    setNetPeekWatching({ id: targetId, name: targetName, until: Date.now() + PEEK_MS });
+    // used up for this game — also remembered across a refresh
+    rememberPending(gameKeyOf(cur), { peekUsed: true });
+    roomSetPath(roomCode, ["peekUsed"], true);
   }
 
   function netForceEndTurn(attempt = 0) {
@@ -973,55 +1334,84 @@ export default function App() {
     }
   }
 
-  async function netSubmitClassicDrawing() {
+  function netSubmitClassicDrawing() {
     const cur = roomRef.current;
     const canvas = netCanvasRef.current;
     if (!cur || !canvas) return;
+    const gk = gameKeyOf(cur);
+    if (pendingRef.current.gameKey === gk && pendingRef.current.drawing) return; // already sent
     // Prefer the backup captured during the last real pointer event — it's
     // the reliable source on mobile. Only fall back to a fresh canvas read
     // if no stroke was ever captured (e.g. the player truly drew nothing).
     let dataURL = netStrokeBackupRef.current;
+    if (!dataURL) {
+      // the board may still be restoring after a refresh — use what was saved
+      const wip = readJSON(WIP_KEY);
+      if (wip && wip.img && wip.gameKey === gk) dataURL = wip.img;
+    }
     if (!dataURL) dataURL = canvas.toDataURL("image/png");
-    // optimistic update so this device feels instant...
-    const optimistic = { ...cur, drawings: { ...(cur.drawings || {}), [myId]: dataURL } };
-    setRoom(optimistic);
-    // ...but the actual write merges onto a fresh read, not this possibly-stale
-    // local copy, so it can never silently erase someone else's submission
-    // that landed in the database moments ago but hasn't reached us yet
-    const fresh = await loadRoom(roomCode);
-    const base = fresh || cur;
-    const merged = { ...base, drawings: { ...(base.drawings || {}), [myId]: dataURL } };
-    setRoom(merged);
-    netSave(merged);
+    // Shown as sent straight away, and kept that way: this phone won't
+    // reopen the board even if a room update arrives before the server has it.
+    rememberPending(gk, { drawing: dataURL });
+    removeKey(WIP_KEY);
+    // only my own drawing is written — nobody else's can be touched
+    roomSetPath(roomCode, ["drawings", myId], dataURL);
+    if (peekStreamRef.current) netPeekSendFrame();
   }
 
+  const relaySendingRef = useRef(null);
   async function netFinishRelayTurn() {
     const cur = roomRef.current;
     const canvas = netCanvasRef.current;
     if (!cur || !canvas) return;
+    const base = serverRoomRef.current || cur;
+    const turnKey = `${gameKeyOf(base)}|${base.turnsTaken || 0}`;
+    if (relaySendingRef.current === turnKey) return; // already handing this turn over
+    if (!base.players[base.drawerIdx] || base.players[base.drawerIdx].id !== myId) return;
+    relaySendingRef.current = turnKey;
     // prefer the in-event backup (reliable on mobile); the live read is the
     // fallback for the case where this player added no stroke, in which case
     // the board should just carry over unchanged
-    let dataURL = netStrokeBackupRef.current;
-    if (!dataURL) dataURL = canvas.toDataURL("image/png") || cur.relayCanvas;
-    const turnsTaken = (cur.turnsTaken || 0) + 1;
-    const merged = {
-      ...cur,
+    // If this player drew nothing (time ran out), the board stays exactly as
+    // it was — never replaced by a fresh read that could come back blank.
+    const dataURL = netStrokeBackupRef.current || base.relayCanvas || null;
+    const turnsTaken = (base.turnsTaken || 0) + 1;
+    const patch = {
       relayCanvas: dataURL,
-      relayLog: [...(cur.relayLog || []), cur.players[cur.drawerIdx].id],
+      relayLog: [...(base.relayLog || []), myId],
       turnsTaken,
-      drawerIdx: turnsTaken % cur.players.length,
+      drawerIdx: turnsTaken % base.players.length,
       turnStartedAt: Date.now(), // fresh shared deadline for whoever's turn is next
-      phase: turnsTaken >= cur.players.length * cur.turnsPerPlayer ? "gallery" : cur.phase,
+      phase: turnsTaken >= base.players.length * base.turnsPerPlayer ? "gallery" : base.phase,
     };
-    setRoom(merged); // optimistic — hand off the turn instantly
+    setRoom({ ...cur, ...patch }); // optimistic — hand off the turn instantly
     setEraser(false);
-    netSave(merged);
+    // only goes through if the turn hasn't moved on in the meantime
+    const ok = await roomMerge(roomCode, patch, "turnsTaken", base.turnsTaken || 0);
+    if (!ok) {
+      relaySendingRef.current = null;
+      if (serverRoomRef.current) setRoom(withPending(serverRoomRef.current));
+    }
   }
 
   // ------------------------------------------------------------------------
   // Online: room actions (create / join / settings / ready / vote / restart)
   // ------------------------------------------------------------------------
+  // players still here (anyone who left mid-game is dropped from the next game)
+  function stayingPlayers(r) {
+    const gone = (r && r.left) || {};
+    return ((r && r.players) || []).filter((p) => !gone[p.id]);
+  }
+  const freshGamePatch = () => ({
+    left: {},
+    ready: {}, readyIds: [],
+    drawerIdx: 0, turnsTaken: 0,
+    drawings: {}, relayCanvas: null, relayLog: [],
+    votes: {}, peekUsed: false,
+    liveSnapshots: null, peekTargetId: null, peekUntil: null, peekFrame: null, // old fields, cleared
+    drawStartedAt: null, turnStartedAt: null,
+  });
+
   async function netCreateRoom() {
     if (!myName.trim()) return;
     if (!supabaseConfigured) { setStorageMissing(true); return; }
@@ -1029,11 +1419,12 @@ export default function App() {
     setNetError("");
     const code = genRoomCode();
     const obj = makeRoom(code, myId, myName.trim());
+    const saved = await saveRoom(obj);
+    if (!saved) { setNetError(s.netConnError); setNetBusy(false); return; }
     setRoom(obj);
     setRoomCode(code);
     setNetScreen("lobby");
     setNetBusy(false);
-    await netSave(obj);
   }
 
   async function netJoinRoom() {
@@ -1043,104 +1434,95 @@ export default function App() {
     setNetBusy(true);
     setNetError("");
     const r = await loadRoom(code); // joining needs a fresh read — must see the real player list
+    if (r === undefined) { setNetError(s.netConnError); setNetBusy(false); return; }
     if (!r) { setNetError(s.roomNotFound); setNetBusy(false); return; }
-    if (r.phase !== "lobby") { setNetError(s.roomAlreadyStarted); setNetBusy(false); return; }
-    if (r.players.length >= 10 && !r.players.some((p) => p.id === myId)) { setNetError(s.roomFull); setNetBusy(false); return; }
-    if (!r.players.some((p) => p.id === myId)) r.players.push({ id: myId, name: myName.trim() });
-    setRoom(r);
+    const already = (r.players || []).some((p) => p.id === myId);
+    if (already && r.left && r.left[myId]) {
+      // coming back after leaving mid-game
+      await roomSetPath(code, ["left", myId], false);
+    }
+    if (!already) {
+      if (r.phase !== "lobby") { setNetError(s.roomAlreadyStarted); setNetBusy(false); return; }
+      if (r.players.length >= 10) { setNetError(s.roomFull); setNetBusy(false); return; }
+      // adds only me to the list — two people joining together can't erase each other
+      const ok = await roomAddPlayer(code, { id: myId, name: myName.trim() });
+      if (!ok) {
+        const again = await loadRoom(code);
+        const inNow = again && (again.players || []).some((p) => p.id === myId);
+        if (!inNow) {
+          setNetError(again && again.phase !== "lobby" ? s.roomAlreadyStarted : again && again.players.length >= 10 ? s.roomFull : s.roomNotFound);
+          setNetBusy(false);
+          return;
+        }
+      }
+    }
     setRoomCode(code);
     setNetScreen("lobby");
     setNetBusy(false);
-    netSave(r);
   }
 
   async function netUpdateSetting(patch) {
     if (!isNetHost || !room) return;
-    const merged = { ...room, ...patch };
-    setRoom(merged); // optimistic — the host is the only writer of these fields
-    netSave(merged);
+    setRoom({ ...room, ...patch }); // optimistic
+    if (patch.phase) await roomMerge(roomCode, patch, "phase", room.phase);
+    else await roomMerge(roomCode, patch);
   }
 
   async function netStartGameOnline() {
-    if (!isNetHost || !room || room.players.length < 3) return;
-    const merged = {
-      ...room,
-      spyIndex: rand(room.players.length),
+    if (!isNetHost || !room) return;
+    const list = stayingPlayers(room);
+    if (list.length < 3) return;
+    const patch = {
+      ...freshGamePatch(),
+      players: list,
+      gameId: newGameId(),
+      spyIndex: rand(list.length),
       locIndex: rand(locs.length),
-      playerColors: buildPlayerColors(room.players.length),
-      readyIds: [],
-      drawerIdx: 0,
-      turnsTaken: 0,
-      drawings: {},
-      relayCanvas: null,
-      relayLog: [],
-      votes: {},
-      liveSnapshots: {},
-      peekUsed: false,
-      peekTargetId: null, peekUntil: null, peekFrame: null,
-      drawStartedAt: null, turnStartedAt: null,
+      playerColors: buildPlayerColors(list.length),
       phase: "reveal",
     };
-    setRoom(merged);
     setNetRevealFlipped(false);
-    netSave(merged);
+    setRoom({ ...room, ...patch });
+    await roomMerge(roomCode, patch, "phase", "lobby");
   }
 
-  async function netToggleReady() {
-    if (!room || (room.readyIds || []).includes(myId)) return;
-    const merged = { ...room, readyIds: [...(room.readyIds || []), myId] };
-    setRoom(merged); // optimistic
-    netSave(merged);
+  function netToggleReady() {
+    if (!room || isReadyIn(room, myId)) return;
+    rememberPending(gameKeyOf(room), { ready: true });
+    roomSetPath(roomCode, ["ready", myId], true);
   }
 
-  async function netCastVote(targetId) {
-    if (!room) return;
-    const merged = { ...room, votes: { ...(room.votes || {}), [myId]: targetId } };
-    setRoom(merged); // optimistic
-    netSave(merged);
+  function netCastVote(targetId) {
+    if (!room || (room.votes || {})[myId]) return;
+    rememberPending(gameKeyOf(room), { vote: targetId });
+    roomSetPath(roomCode, ["votes", myId], targetId);
   }
 
   async function netPlayAgainOnline() {
     if (!isNetHost || !room) return;
-    const merged = {
-      ...room,
+    const list = stayingPlayers(room);
+    if (list.length < 3) { netCloseGameToLobby(); return; } // too few left: back to the lobby
+    const patch = {
+      ...freshGamePatch(),
+      players: list,
+      gameId: newGameId(),
       round: (room.round || 1) + 1,
-      spyIndex: rand(room.players.length),
+      spyIndex: rand(list.length),
       locIndex: rand(locs.length),
-      playerColors: buildPlayerColors(room.players.length),
-      readyIds: [],
-      drawerIdx: 0,
-      turnsTaken: 0,
-      drawings: {},
-      relayCanvas: null,
-      relayLog: [],
-      votes: {},
-      liveSnapshots: {},
-      peekUsed: false,
-      peekTargetId: null, peekUntil: null, peekFrame: null,
-      drawStartedAt: null, turnStartedAt: null,
+      playerColors: buildPlayerColors(list.length),
       phase: "reveal",
     };
-    setRoom(merged);
     setNetRevealFlipped(false);
-    netSave(merged);
+    setRoom({ ...room, ...patch });
+    await roomMerge(roomCode, patch, "phase", room.phase);
   }
 
   async function netCloseGameToLobby() {
     if (!isNetHost || !room) return;
-    const merged = {
-      ...room,
-      phase: "lobby",
-      spyIndex: null, locIndex: null, playerColors: [],
-      readyIds: [], drawerIdx: 0, turnsTaken: 0,
-      drawings: {}, relayCanvas: null, relayLog: [],
-      votes: {}, liveSnapshots: {}, peekUsed: false,
-      peekTargetId: null, peekUntil: null, peekFrame: null,
-      drawStartedAt: null, turnStartedAt: null,
-    };
-    setRoom(merged);
+    const patch = { ...freshGamePatch(), players: stayingPlayers(room), gameId: null, phase: "lobby", spyIndex: null, locIndex: null, playerColors: [] };
     setNetRevealFlipped(false);
-    netSave(merged);
+    setRoom({ ...room, ...patch });
+    await roomMerge(roomCode, patch);
   }
 
   function renderCloseGameBtn() {
@@ -1176,6 +1558,26 @@ export default function App() {
   }
 
   function netLeaveRoom() {
+    const cur = serverRoomRef.current || room;
+    if (cur && roomCode && (cur.players || []).some((p) => p.id === myId)) {
+      if (cur.phase === "lobby") {
+        roomRemovePlayer(roomCode, myId);
+      } else {
+        const code = roomCode;
+        roomSetPath(code, ["left", myId], true).then(() => {
+          // the host is leaving mid-game: hand the host role to someone still playing
+          if (cur.hostId !== myId) return;
+          const gone = { ...(cur.left || {}), [myId]: true };
+          const next = cur.players.find((p) => !gone[p.id]);
+          if (next) roomMerge(code, { hostId: next.id }, "hostId", myId);
+        });
+      }
+    }
+    pendingRef.current = {};
+    removeKey(PENDING_KEY);
+    removeKey(WIP_KEY);
+    serverRoomRef.current = null;
+    setNetPeekWatching(null);
     setRoom(null);
     setRoomCode("");
     setNetScreen("landing");
@@ -1207,8 +1609,16 @@ export default function App() {
       const img = new Image();
       img.onload = () => ctx.drawImage(img, 0, 0, rect.width, rect.height);
       img.src = relaySnapshots[relaySnapshots.length - 1].dataURL;
+    } else if (mode === "classic") {
+      // after a refresh, put back this player's half-finished drawing
+      const wip = readJSON(WIP_KEY + "-off");
+      if (wip && wip.img && wip.key === `${offGameId}|${drawerIdx}`) {
+        const img = new Image();
+        img.onload = () => { if (ctxRef.current === ctx) ctx.drawImage(img, 0, 0, rect.width, rect.height); };
+        img.src = wip.img;
+      }
     }
-  }, [boardBg, mode, relaySnapshots]);
+  }, [boardBg, mode, relaySnapshots, offGameId, drawerIdx]);
 
   useEffect(() => {
     if (appMode !== "offline" || phase !== "draw" || !turnStarted) return;
@@ -1223,22 +1633,69 @@ export default function App() {
   // ------------------------------------------------------------------------
   // Timer
   // ------------------------------------------------------------------------
+  // The turn's end time is saved, so a refresh doesn't give extra time.
   useEffect(() => {
     if (appMode !== "offline" || phase !== "draw" || !turnStarted || timerSec === 0) return;
-    setTimeLeft(timerSec);
-    const id = setInterval(() => {
-      setTimeLeft((t) => {
-        if (t <= 1) {
-          clearInterval(id);
-          forceEndTurn();
-          return 0;
-        }
-        return t - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
+    const key = `${offGameId}|${drawerIdx}|${turnsTaken}`;
+    let deadline = turnClock && turnClock.key === key ? turnClock.deadline : null;
+    if (!deadline) {
+      deadline = Date.now() + timerSec * 1000;
+      setTurnClock({ key, deadline });
+    }
+    let fired = false;
+    const check = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTimeLeft(left);
+      if (left <= 0 && !fired) {
+        fired = true;
+        // wait until the board is ready (it may be restoring after a refresh)
+        const go = (n) => (canvasRef.current || n > 10 ? forceEndTurn() : setTimeout(() => go(n + 1), 200));
+        go(0);
+      }
+    };
+    check();
+    const id = setInterval(check, 500);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", check); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, turnStarted, drawerIdx, turnsTaken]);
+  }, [appMode, phase, turnStarted, drawerIdx, turnsTaken, offGameId]);
+
+  // ------------------------------------------------------------------------
+  // Remember everything on the phone, so a refresh continues the same game.
+  // ------------------------------------------------------------------------
+  useEffect(() => {
+    const sess = { myId, myName, lang, appMode, roomCode: appMode === "online" ? roomCode : "" };
+    writeJSON(SESSION_KEY, sess);
+    writeTab(sess);
+  }, [myId, myName, lang, appMode, roomCode]);
+
+  // "this player is open in a tab right now" — stops a second tab from
+  // taking over the same player
+  useEffect(() => {
+    const beat = () => writeJSON(ALIVE_PREFIX + myId, Date.now());
+    beat();
+    const id = setInterval(beat, 2000);
+    const bye = () => removeKey(ALIVE_PREFIX + myId);
+    window.addEventListener("pagehide", bye);
+    return () => { clearInterval(id); window.removeEventListener("pagehide", bye); };
+  }, [myId]);
+
+  useEffect(() => {
+    if (appMode !== "offline") return;
+    const snap = {
+      mode, players, turnsPerPlayer, boardColor, timerSec, phase, round, spyIndex, locIndex,
+      playerColors, offGameId, revealIdx, drawerIdx, turnsTaken, turnStarted, voterIdx, votes, turnClock,
+      // only the newest shared board picture is needed to carry on
+      relaySnapshots: relaySnapshots.map((sn, i) => (i === relaySnapshots.length - 1 ? sn : { idx: sn.idx })),
+      drawings,
+    };
+    if (!writeJSON(OFFLINE_KEY, snap)) {
+      // phone storage full: keep the game going without the finished pictures
+      writeJSON(OFFLINE_KEY, { ...snap, drawings: {} });
+    }
+  }, [appMode, mode, players, turnsPerPlayer, boardColor, timerSec, phase, round, spyIndex, locIndex,
+      playerColors, offGameId, revealIdx, drawerIdx, turnsTaken, turnStarted, voterIdx, votes, turnClock,
+      relaySnapshots, drawings]);
 
   // ------------------------------------------------------------------------
   // Drawing handlers
@@ -1296,6 +1753,9 @@ export default function App() {
     e.preventDefault();
     drawingRef.current = false;
     if (mode === "relay") finishRelayTurn();
+    else if (canvasRef.current) {
+      writeJSON(WIP_KEY + "-off", { key: `${offGameId}|${drawerIdx}`, img: canvasRef.current.toDataURL("image/png") });
+    }
   }
 
   function handleUndo() {
@@ -1316,6 +1776,7 @@ export default function App() {
   function submitClassicDrawing() {
     const canvas = canvasRef.current;
     const dataURL = canvas.toDataURL("image/png");
+    removeKey(WIP_KEY + "-off");
     setDrawings((d) => ({ ...d, [drawerIdx]: dataURL }));
     const next = drawerIdx + 1;
     setTurnStarted(false);
@@ -1388,6 +1849,9 @@ export default function App() {
     setSpyIndex(spy);
     setLocIndex(loc);
     setPlayerColors(buildPlayerColors(finalPlayers.length));
+    setOffGameId(newGameId());
+    setTurnClock(null);
+    removeKey(WIP_KEY + "-off");
     setRevealIdx(0);
     setRevealFlipped(false);
     setDrawerIdx(0);
@@ -1778,6 +2242,10 @@ export default function App() {
         backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
         display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
       }
+      .bz-spin { animation: bzSpin 1s linear infinite; }
+      @keyframes bzSpin { to { transform: rotate(360deg); } }
+      .bz-live-dot { width: 11px; height: 11px; border-radius: 50%; background: #E1594F; box-shadow: 0 0 0 0 rgba(225,89,79,0.7); animation: bzLive 1.2s infinite; flex: none; }
+      @keyframes bzLive { 0% { box-shadow: 0 0 0 0 rgba(225,89,79,0.7); } 70% { box-shadow: 0 0 0 10px rgba(225,89,79,0); } 100% { box-shadow: 0 0 0 0 rgba(225,89,79,0); } }
       .bz-peek-overlay img { max-width: 100%; border-radius: 18px; border: 3px solid var(--bz-teal); box-shadow: 0 0 0 6px rgba(61,220,200,0.15); }
       .bz-warn { font-size: 12.5px; color: var(--bz-muted); margin-top: 10px; text-align: center; line-height: 1.6; }
 
@@ -2599,8 +3067,8 @@ export default function App() {
   function renderNetReveal() {
     if (!room) return null;
     const [locName, locIcon] = locs[room.locIndex];
-    const readyCount = (room.readyIds || []).length;
-    const iAmReady = (room.readyIds || []).includes(myId);
+    const readyCount = readyCountOf(room);
+    const iAmReady = isReadyIn(room, myId);
 
     return (
       <div className="bz-shell">
@@ -2632,7 +3100,7 @@ export default function App() {
           </div>
         )}
 
-        {netRevealFlipped && (
+        {(netRevealFlipped || iAmReady) && (
           iAmReady ? (
             <div className="bz-warn" style={{ marginTop: 16 }}>{s.waitingReady(readyCount, room.players.length)}</div>
           ) : (
@@ -2736,16 +3204,26 @@ export default function App() {
           </div>
         )}
 
-        {netPeekWatching && (
-          <div className="bz-peek-overlay">
-            <div style={{ fontWeight: 700, fontSize: 18, marginBottom: 14 }}>{s.peekWatching(netPeekWatching.name)}</div>
-            {room.liveSnapshots && room.liveSnapshots[netPeekWatching.id] ? (
-              <img src={room.liveSnapshots[netPeekWatching.id]} alt="peek" />
-            ) : (
-              <div className="bz-warn">{s.peekNothingYet}</div>
-            )}
-          </div>
-        )}
+        {netPeekWatching && (() => {
+          const live = peekFrame && peekFrame.from === netPeekWatching.id ? peekFrame : null;
+          const done = room.drawings && room.drawings[netPeekWatching.id];
+          const img = live && live.img ? live.img : done || null;
+          const secs = Math.max(0, Math.ceil((netPeekWatching.until - (peekNow || Date.now())) / 1000));
+          return (
+            <div className="bz-peek-overlay">
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+                <span className="bz-live-dot" />
+                <div style={{ fontWeight: 700, fontSize: 18 }}>{s.peekWatching(netPeekWatching.name)}</div>
+                <div className="bz-timer-pill" style={{ position: "static" }}><Timer size={13} /> {secs}{s.timerUnit}</div>
+              </div>
+              {img ? (
+                <img src={img} alt="peek" style={{ background: netBoardBg }} />
+              ) : (
+                <div className="bz-warn">{live ? s.peekNothingYet : s.peekConnecting}</div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     );
   }
@@ -2837,7 +3315,11 @@ export default function App() {
           room.players.map((p) => (
             <div className="bz-gallery-item" key={p.id}>
               <div className="bz-name-pill">{p.name}</div>
-              <img src={room.drawings[p.id]} alt={p.name} style={{ background: netBoardBg }} />
+              {room.drawings && room.drawings[p.id] ? (
+                <img src={room.drawings[p.id]} alt={p.name} style={{ background: netBoardBg }} />
+              ) : (
+                <div style={{ height: 160, borderRadius: 14, background: netBoardBg, display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.6 }}>—</div>
+              )}
             </div>
           ))
         ) : (
@@ -2960,7 +3442,20 @@ export default function App() {
   if (appMode === "menu") {
     content = renderMenu();
   } else if (appMode === "online") {
-    if (!room) {
+    if (!room && roomCode) {
+      // after a refresh: the room is loading — don't show the start screen
+      content = (
+        <div className="bz-shell">
+          <div className="bz-center" style={{ marginTop: 80 }}>
+            <div className="bz-icon-circle"><RefreshCw size={22} color="#F5B426" className="bz-spin" /></div>
+            <div className="bz-warn" style={{ marginTop: 12 }}>{s.reconnecting}</div>
+            <button className="bz-btn bz-btn-ghost" style={{ marginTop: 18 }} onClick={netLeaveRoom}>
+              <Home size={16} /> {s.leaveRoomBtn}
+            </button>
+          </div>
+        </div>
+      );
+    } else if (!room) {
       content = renderNetLanding();
     } else if (netScreen === "lobby") {
       content = renderNetLobby();
