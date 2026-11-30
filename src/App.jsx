@@ -184,6 +184,22 @@ const T = {
     spyWasLabel: "سیخوڕەکە ئەمە بوو",
     votesLabel: "دەنگەکان",
     playAgainBtn: "دووبارە یاریکردن، هەمان یاریزان",
+    roundsLabel: "ژمارەی خولەکان",
+    roundOf: (n, t) => `خولی ${n} لە ${t}`,
+    scoreboardLabel: "خاڵەکان",
+    pointsShort: "خاڵ",
+    nextRoundBtn: "خولی داهاتوو",
+    newMatchBtn: "یاریەکی نوێ، هەمان یاریزان",
+    gameOverTitle: "یاری تەواو بوو!",
+    finalWinnerLabel: "براوەی کۆتایی",
+    finalWinnersLabel: "براوەکانی کۆتایی (یەکسان)",
+    spyCaughtTitle: "سیخوڕ گیرا! 🕵️",
+    spyGuessIntro: "دوا هەل: ئەگەر شوێنە نهێنییەکە بزانیت، ٢ خاڵ دەبەیتەوە.",
+    spyGuessPass: "مۆبایلەکە بدە بە سیخوڕ",
+    spyGuessWaiting: (name) => `${name} هەوڵ دەدات شوێنەکە بزانێت...`,
+    spyGuessedRight: (place) => `سیخوڕ شوێنەکەی زانی: «${place}» — +٢ خاڵ`,
+    spyGuessedWrong: (place) => `سیخوڕ هەڵەی کرد: «${place}»`,
+    spyNoGuess: "سیخوڕ هیچ شوێنێکی هەڵنەبژارد.",
     newGameBtn: "یاریەکی نوێ",
     playerDefault: (i) => `یاریزانی ${i}`,
     langToggle: "English",
@@ -221,9 +237,13 @@ const T = {
         "دەست بەدەست: هەر یاریزانێک وێنەی تایبەتی خۆی دەکێشێت.",
         "تەختەی هاوبەش: هەمووان بە نۆرە لەسەر یەک تەختە دەکێشن — لە هەر نۆرەیەکدا تەنها یەک هێڵ.",
       ] },
-      { title: "🏆 کێ دەباتەوە؟", items: [
-        "ئەگەر زۆرترین دەنگ بۆ سیخوڕ بێت، یاریزانەکان دەیبەنەوە.",
-        "ئەگەر نا — یان دەنگەکان یەکسان بن — سیخوڕ دەیباتەوە.",
+      { title: "🏆 خاڵەکان و براوە", items: [
+        "ئەگەر زۆرترین دەنگ بۆ سیخوڕ بێت، سیخوڕ گیراوە: هەر یاریزانێک ١ خاڵ وەردەگرێت.",
+        "ئەوەی دەنگی بۆ سیخوڕی ڕاستەقینە دابێت: ١ خاڵی زیاتر.",
+        "ئەگەر سیخوڕ نەگیرێت (یان دەنگەکان یەکسان بن): سیخوڕ ٣ خاڵ وەردەگرێت.",
+        "ئەگەر سیخوڕ گیرا، دوا هەلێکی هەیە شوێنەکە بزانێت — ئەگەر ڕاست بێت، ٢ خاڵ وەردەگرێت.",
+        "لە هەر خولێکدا شوێنێکی نوێ دیاری دەکرێت کە پێشتر نەهاتبێت.",
+        "پێش دەستپێکردن ژمارەی خولەکان هەڵبژێرە (٣، ٥ یان ٧). لە کۆتاییدا ئەوەی زۆرترین خاڵی هەبێت براوەیە 👑",
       ] },
     ],
     // -- online --
@@ -328,6 +348,22 @@ const T = {
     spyWasLabel: "The spy was",
     votesLabel: "Votes",
     playAgainBtn: "Play again, same players",
+    roundsLabel: "Number of rounds",
+    roundOf: (n, t) => `Round ${n} of ${t}`,
+    scoreboardLabel: "Points",
+    pointsShort: "pts",
+    nextRoundBtn: "Next round",
+    newMatchBtn: "New match, same players",
+    gameOverTitle: "Game over!",
+    finalWinnerLabel: "Final winner",
+    finalWinnersLabel: "Final winners (tie)",
+    spyCaughtTitle: "The spy was caught! 🕵️",
+    spyGuessIntro: "Last chance: guess the secret place to win 2 points.",
+    spyGuessPass: "Give the phone to the spy",
+    spyGuessWaiting: (name) => `${name} is trying to guess the place...`,
+    spyGuessedRight: (place) => `The spy guessed the place: "${place}" — +2 points`,
+    spyGuessedWrong: (place) => `The spy guessed wrong: "${place}"`,
+    spyNoGuess: "The spy didn't pick a place.",
     newGameBtn: "New game",
     playerDefault: (i) => `Player ${i}`,
     langToggle: "کوردی",
@@ -365,9 +401,13 @@ const T = {
         "Pass & Play: each player draws their own picture.",
         "Shared Board: everyone draws on one board, taking turns — one line per turn.",
       ] },
-      { title: "🏆 Who wins?", items: [
-        "If the Spy gets the most votes, the players win.",
-        "If not — or if the votes are tied — the Spy wins.",
+      { title: "🏆 Points and the winner", items: [
+        "If the Spy gets the most votes, the Spy is caught: every player gets 1 point.",
+        "Everyone who voted for the real Spy gets 1 more point.",
+        "If the Spy is not caught (or the votes are tied): the Spy gets 3 points.",
+        "If the Spy is caught, they get one last chance to guess the place — a right guess gives them 2 points.",
+        "Every round has a new secret place that hasn't been used yet.",
+        "Before starting, choose the number of rounds (3, 5 or 7). At the end, whoever has the most points wins 👑",
       ] },
     ],
     // -- online --
@@ -585,15 +625,31 @@ async function roomAddPlayer(code, player) {
   return saveRoom(fresh);
 }
 
-async function roomRemovePlayer(code, playerId) {
-  const r = await callRpc("room_remove_player", { p_code: code, p_id: playerId });
-  if (r.ok) return r.data !== false;
-  if (!r.fallback) return false;
+// A player leaves. In the lobby they're taken off the list; during a game
+// they're marked as gone (so nobody waits for them). If the host leaves, the
+// next player becomes host. When the last player leaves, the whole room —
+// points and everything — is deleted from the server.
+async function roomLeave(code, playerId) {
+  const r = await callRpc("room_leave", { p_code: code, p_id: playerId });
+  if (r.ok || !r.fallback) return;
   const fresh = await loadRoom(code);
-  if (!fresh || fresh.phase !== "lobby") return false;
-  fresh.players = (fresh.players || []).filter((p) => p.id !== playerId);
-  if (fresh.hostId === playerId && fresh.players.length) fresh.hostId = fresh.players[0].id;
-  return saveRoom(fresh);
+  if (!fresh) return;
+  const left = { ...(fresh.left || {}) };
+  if (fresh.phase === "lobby") fresh.players = (fresh.players || []).filter((p) => p.id !== playerId);
+  else left[playerId] = true;
+  fresh.left = left;
+  const staying = (fresh.players || []).filter((p) => !left[p.id]);
+  if (staying.length === 0) {
+    try { await supabase.from("rooms").delete().eq("code", code); } catch (e) { /* ignore */ }
+    return;
+  }
+  if (fresh.hostId === playerId) fresh.hostId = staying[0].id;
+  await saveRoom(fresh);
+}
+// Deletes rooms nobody has used for a few hours (phones closed without
+// pressing Leave). Runs quietly whenever someone creates a room.
+function cleanupOldRooms() {
+  callRpc("cleanup_old_rooms", {});
 }
 
 // Identifies one game in a room (changes on every Start / Play again), so
@@ -646,7 +702,8 @@ function pickSession() {
   const aliveAt = shared.myId ? Number(readJSON(ALIVE_PREFIX + shared.myId)) || 0 : 0;
   if (shared.myId && Date.now() - aliveAt > 6000) return shared; // nobody else is using it
   // another tab is using that player — this tab is a new player
-  return { lang: shared.lang, myName: shared.myName };
+  // (a one-device game is on this phone, not tied to a player, so it comes back)
+  return { lang: shared.lang, myName: shared.myName, appMode: shared.appMode === "offline" ? "offline" : "menu" };
 }
 const SAVED_SESSION = pickSession();
 const SAVED_OFFLINE = readJSON(OFFLINE_KEY) || {};
@@ -674,6 +731,82 @@ function captureSmall(canvas, bg) {
   return peekScratch.toDataURL("image/jpeg", 0.6);
 }
 
+// ---------------------------------------------------------------------------
+// Rounds, points and secret places
+// ---------------------------------------------------------------------------
+const ROUND_OPTIONS = [3, 5, 7];
+const LOC_COUNT = LOCATIONS.ckb.length;
+const SPY_GUESS_CHOICES = 8; // the spy's last guess: pick from this many places
+const SPY_GUESS_MS = 45000;  // online: how long the spy has to guess
+// Pictures are only needed until voting is done — then they're removed from
+// the server so the database stays small and fast.
+const NO_PICTURES = { drawings: {}, relayCanvas: null, relayLog: [] };
+// A new secret place every round — never one already used in this match
+// (only starts repeating after every single place has been used).
+function pickLocation(used) {
+  const usedSet = new Set(used || []);
+  let pool = [];
+  for (let i = 0; i < LOC_COUNT; i++) if (!usedSet.has(i)) pool.push(i);
+  if (pool.length === 0) pool = Array.from({ length: LOC_COUNT }, (_, i) => i);
+  return pool[rand(pool.length)];
+}
+function nextUsedLocs(used, loc) {
+  const list = used || [];
+  return list.length >= LOC_COUNT - 1 ? [loc] : [...list, loc];
+}
+// Places already played on this phone — kept across rounds, new matches and
+// new games, so friends who play again don't get a place they've seen.
+const LOC_HISTORY_KEY = "bz-loc-history-v1";
+function locHistory() {
+  const v = readJSON(LOC_HISTORY_KEY);
+  return Array.isArray(v) ? v.filter((x) => Number.isInteger(x) && x >= 0 && x < LOC_COUNT) : [];
+}
+function rememberLoc(loc) {
+  const h = locHistory().filter((x) => x !== loc);
+  writeJSON(LOC_HISTORY_KEY, nextUsedLocs(h, loc));
+}
+// a new place not in this room's list or this phone's history
+function pickFreshLocation(roomUsed) {
+  const used = [...new Set([...(roomUsed || []), ...locHistory()])];
+  const loc = pickLocation(used);
+  rememberLoc(loc);
+  return loc;
+}
+function shuffled(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+// the real place + random other places, mixed up fresh every time
+function makeGuessOptions(locIndex) {
+  const others = shuffled(Array.from({ length: LOC_COUNT }, (_, i) => i).filter((i) => i !== locIndex));
+  return shuffled([locIndex, ...others.slice(0, SPY_GUESS_CHOICES - 1)]);
+}
+// Points for one round.
+//  spy caught      → every player +1
+//  voted right     → +1 more (for each player who voted for the real spy)
+//  spy not caught  → spy +3 (also when the votes are tied)
+//  spy's last guess right (only when caught) → spy +2
+function roundPoints(ids, spyId, votes, caught, guessRight) {
+  const pts = {};
+  ids.forEach((id) => {
+    if (id === spyId) return;
+    let n = caught ? 1 : 0;
+    if (votes && String(votes[id]) === String(spyId)) n += 1;
+    pts[id] = n;
+  });
+  pts[spyId] = caught ? (guessRight ? 2 : 0) : 3;
+  return pts;
+}
+function addPoints(scores, pts) {
+  const out = { ...(scores || {}) };
+  Object.keys(pts).forEach((k) => { out[k] = (out[k] || 0) + pts[k]; });
+  return out;
+}
+
 function makeRoom(code, hostId, hostName) {
   return {
     code, hostId,
@@ -686,6 +819,8 @@ function makeRoom(code, hostId, hostName) {
     votes: {},
     ready: {}, peekUsed: false, gameId: null,
     drawStartedAt: null, turnStartedAt: null, // shared clock for the drawing timer
+    roundsTotal: 5, scores: {}, usedLocs: [], lastPoints: {},
+    guessOptions: null, spyGuess: null, guessStartedAt: null,
   };
 }
 function netTally(playersArr, votesObj, spyId) {
@@ -880,6 +1015,14 @@ export default function App() {
   const [voterIdx, setVoterIdx] = useState(SAVED_OFFLINE.voterIdx || 0);
   const [votes, setVotes] = useState(SAVED_OFFLINE.votes || {});
 
+  // ---- rounds & points ----
+  const [roundsTotal, setRoundsTotal] = useState(ROUND_OPTIONS.includes(SAVED_OFFLINE.roundsTotal) ? SAVED_OFFLINE.roundsTotal : 5);
+  const [scores, setScores] = useState(SAVED_OFFLINE.scores || {}); // {playerIdx: points}
+  const [lastPoints, setLastPoints] = useState(SAVED_OFFLINE.lastPoints || {});
+  const [usedLocs, setUsedLocs] = useState(SAVED_OFFLINE.usedLocs || []);
+  const [guessOptions, setGuessOptions] = useState(SAVED_OFFLINE.guessOptions || []);
+  const [spyGuess, setSpyGuess] = useState(SAVED_OFFLINE.spyGuess ?? null);
+
   const canvasRef = useRef(null);
   const ctxRef = useRef(null);
   const drawingRef = useRef(false);
@@ -919,6 +1062,9 @@ export default function App() {
       out = { ...out, votes: { ...(out.votes || {}), [myId]: pd.vote } };
     }
     if (pd.peekUsed && !out.peekUsed) out = { ...out, peekUsed: true };
+    if (pd.guess !== undefined && out.phase === "guess" && (out.spyGuess === null || out.spyGuess === undefined)) {
+      out = { ...out, spyGuess: pd.guess };
+    }
     return out;
   }
   function rememberPending(gameKey, patch) {
@@ -1048,6 +1194,9 @@ export default function App() {
       } else if (pd.vote && srv.phase === "vote" && !(srv.votes || {})[myId]) {
         retryAtRef.current = Date.now();
         roomSetPath(roomCode, ["votes", myId], pd.vote);
+      } else if (pd.guess !== undefined && srv.phase === "guess" && (srv.spyGuess === null || srv.spyGuess === undefined)) {
+        retryAtRef.current = Date.now();
+        roomSetPath(roomCode, ["spyGuess"], pd.guess);
       }
     };
     const id = setInterval(tick, 1000);
@@ -1100,7 +1249,24 @@ export default function App() {
           guardVal = srv.turnsTaken || 0;
         }
       } else if (srv.phase === "vote" && ids.every((id) => (srv.votes || {})[id] !== undefined)) {
-        patch = { phase: "end" };
+        const spyId = allIds[srv.spyIndex];
+        const { spyCaught } = netTally(srv.players, srv.votes, spyId);
+        if (spyCaught && !gone[spyId]) {
+          // the spy was caught: one last chance to guess the place
+          patch = { phase: "guess", guessOptions: makeGuessOptions(srv.locIndex), spyGuess: null, guessStartedAt: now, ...NO_PICTURES };
+        } else {
+          const pts = roundPoints(allIds, spyId, srv.votes, spyCaught, false);
+          patch = { phase: "end", lastPoints: pts, scores: addPoints(srv.scores, pts), ...NO_PICTURES };
+        }
+      } else if (srv.phase === "guess") {
+        const spyId = allIds[srv.spyIndex];
+        const guessed = srv.spyGuess !== null && srv.spyGuess !== undefined;
+        const timeUp = srv.guessStartedAt && now > srv.guessStartedAt + SPY_GUESS_MS;
+        if (guessed || timeUp || gone[spyId]) {
+          const right = guessed && Number(srv.spyGuess) === Number(srv.locIndex);
+          const pts = roundPoints(allIds, spyId, srv.votes, true, right);
+          patch = { phase: "end", lastPoints: pts, scores: addPoints(srv.scores, pts), ...NO_PICTURES };
+        }
       }
       if (!patch) return;
       const key = `${gameKeyOf(srv)}|${srv.phase}|${srv.turnsTaken || 0}`;
@@ -1482,6 +1648,7 @@ export default function App() {
     return ((r && r.players) || []).filter((p) => !gone[p.id]);
   }
   const freshGamePatch = () => ({
+    lastPoints: {}, guessOptions: null, spyGuess: null, guessStartedAt: null,
     left: {},
     ready: {}, readyIds: [],
     drawerIdx: 0, turnsTaken: 0,
@@ -1496,8 +1663,10 @@ export default function App() {
     if (!supabaseConfigured) { setStorageMissing(true); return; }
     setNetBusy(true);
     setNetError("");
+    cleanupOldRooms();
     const code = genRoomCode();
     const obj = makeRoom(code, myId, myName.trim());
+    obj.usedLocs = locHistory(); // places this phone already played
     const saved = await saveRoom(obj);
     if (!saved) { setNetError(s.netConnError); setNetBusy(false); return; }
     setRoom(obj);
@@ -1551,12 +1720,14 @@ export default function App() {
     if (!isNetHost || !room) return;
     const list = stayingPlayers(room);
     if (list.length < 3) return;
+    const loc = pickFreshLocation(room.usedLocs);
     const patch = {
       ...freshGamePatch(),
       players: list,
       gameId: newGameId(),
+      round: 1, scores: {}, usedLocs: nextUsedLocs(room.usedLocs, loc),
       spyIndex: rand(list.length),
-      locIndex: rand(locs.length),
+      locIndex: loc,
       playerColors: buildPlayerColors(list.length),
       phase: "reveal",
     };
@@ -1571,23 +1742,36 @@ export default function App() {
     roomSetPath(roomCode, ["ready", myId], true);
   }
 
+  function netSpyGuess(idx) {
+    if (!room || room.phase !== "guess" || (room.spyGuess !== null && room.spyGuess !== undefined)) return;
+    rememberPending(gameKeyOf(room), { guess: idx });
+    roomSetPath(roomCode, ["spyGuess"], idx);
+  }
+
   function netCastVote(targetId) {
     if (!room || (room.votes || {})[myId]) return;
     rememberPending(gameKeyOf(room), { vote: targetId });
     roomSetPath(roomCode, ["votes", myId], targetId);
   }
 
-  async function netPlayAgainOnline() {
+  // newMatch: points and used places start again from zero
+  async function netPlayAgainOnline(newMatch = false) {
     if (!isNetHost || !room) return;
     const list = stayingPlayers(room);
     if (list.length < 3) { netCloseGameToLobby(); return; } // too few left: back to the lobby
+    // never a place already played in this room or on the host's phone —
+    // also after "New match"
+    const used = room.usedLocs || [];
+    const loc = pickFreshLocation(used);
     const patch = {
       ...freshGamePatch(),
       players: list,
       gameId: newGameId(),
-      round: (room.round || 1) + 1,
+      round: newMatch ? 1 : (room.round || 1) + 1,
+      usedLocs: nextUsedLocs(used, loc),
+      ...(newMatch ? { scores: {} } : {}),
       spyIndex: rand(list.length),
-      locIndex: rand(locs.length),
+      locIndex: loc,
       playerColors: buildPlayerColors(list.length),
       phase: "reveal",
     };
@@ -1639,18 +1823,7 @@ export default function App() {
   function netLeaveRoom() {
     const cur = serverRoomRef.current || room;
     if (cur && roomCode && (cur.players || []).some((p) => p.id === myId)) {
-      if (cur.phase === "lobby") {
-        roomRemovePlayer(roomCode, myId);
-      } else {
-        const code = roomCode;
-        roomSetPath(code, ["left", myId], true).then(() => {
-          // the host is leaving mid-game: hand the host role to someone still playing
-          if (cur.hostId !== myId) return;
-          const gone = { ...(cur.left || {}), [myId]: true };
-          const next = cur.players.find((p) => !gone[p.id]);
-          if (next) roomMerge(code, { hostId: next.id }, "hostId", myId);
-        });
-      }
+      roomLeave(roomCode, myId);
     }
     pendingRef.current = {};
     removeKey(PENDING_KEY);
@@ -1764,6 +1937,7 @@ export default function App() {
     const snap = {
       mode, players, turnsPerPlayer, boardColor, timerSec, phase, round, spyIndex, locIndex,
       playerColors, offGameId, revealIdx, drawerIdx, turnsTaken, turnStarted, voterIdx, votes, turnClock,
+      roundsTotal, scores, lastPoints, usedLocs, guessOptions, spyGuess,
       // only the newest shared board picture is needed to carry on
       relaySnapshots: relaySnapshots.map((sn, i) => (i === relaySnapshots.length - 1 ? sn : { idx: sn.idx })),
       drawings,
@@ -1774,6 +1948,7 @@ export default function App() {
     }
   }, [appMode, mode, players, turnsPerPlayer, boardColor, timerSec, phase, round, spyIndex, locIndex,
       playerColors, offGameId, revealIdx, drawerIdx, turnsTaken, turnStarted, voterIdx, votes, turnClock,
+      roundsTotal, scores, lastPoints, usedLocs, guessOptions, spyGuess,
       relaySnapshots, drawings]);
 
   // ------------------------------------------------------------------------
@@ -1908,7 +2083,8 @@ export default function App() {
 
   const canStart = players.length >= 3;
 
-  function startGame() {
+  // newMatch: points and used places start from zero (Start button / New match)
+  function startGame(newMatch = true) {
     // fill in any blank name fields with a random funny name before we begin
     const filledNames = [];
     const finalPlayers = players.map((name) => {
@@ -1924,7 +2100,13 @@ export default function App() {
     setPlayers(finalPlayers);
 
     const spy = rand(finalPlayers.length);
-    const loc = rand(locs.length);
+    // a place nobody has played yet (also across new matches / new games)
+    const loc = pickFreshLocation(usedLocs);
+    setUsedLocs(nextUsedLocs(usedLocs, loc));
+    if (newMatch) { setScores({}); setRound(1); }
+    setLastPoints({});
+    setGuessOptions([]);
+    setSpyGuess(null);
     setSpyIndex(spy);
     setLocIndex(loc);
     setPlayerColors(buildPlayerColors(finalPlayers.length));
@@ -1945,28 +2127,55 @@ export default function App() {
 
   function playAgain() {
     setRound((r) => r + 1);
-    startGame();
+    startGame(false);
   }
 
   function newGame() {
     setPhase("setup");
     setPlayers(["", "", "", ""]);
     setRound(1);
+    setScores({});
+    setLastPoints({});
   }
 
   // ------------------------------------------------------------------------
   // Voting
   // ------------------------------------------------------------------------
   function castVote(targetIdx) {
-    setVotes((v) => ({ ...v, [voterIdx]: targetIdx }));
+    const newVotes = { ...votes, [voterIdx]: targetIdx };
+    setVotes(newVotes);
     const next = voterIdx + 1;
-    if (next >= players.length) setPhase("end");
-    else setVoterIdx(next);
+    if (next < players.length) { setVoterIdx(next); return; }
+    const { spyCaught } = tallyOf(newVotes);
+    if (spyCaught) {
+      // the spy was caught: one last chance to guess the place
+      setGuessOptions(makeGuessOptions(locIndex));
+      setSpyGuess(null);
+      setPhase("guess");
+    } else {
+      finishRound(newVotes, false, false);
+    }
+  }
+  function submitSpyGuess(idx) {
+    if (phase !== "guess") return;
+    setSpyGuess(idx);
+    finishRound(votes, true, idx === locIndex);
+  }
+  function finishRound(votesObj, caught, guessRight) {
+    const ids = players.map((_, i) => i);
+    const pts = roundPoints(ids, spyIndex, votesObj, caught, guessRight);
+    setLastPoints(pts);
+    setScores((sc) => addPoints(sc, pts));
+    setDrawings({});
+    setRelaySnapshots([]);
+    removeKey(WIP_KEY + "-off");
+    setPhase("end");
   }
 
-  function tally() {
+  function tally() { return tallyOf(votes); }
+  function tallyOf(votesObj) {
     const counts = players.map(() => 0);
-    Object.values(votes).forEach((t) => counts[t]++);
+    Object.values(votesObj).forEach((t) => counts[t]++);
     const max = Math.max(...counts);
     const top = counts.map((c, i) => (c === max ? i : -1)).filter((i) => i >= 0);
     const spyCaught = top.length === 1 && top[0] === spyIndex && max > 0;
@@ -2321,6 +2530,32 @@ export default function App() {
         backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
         display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
       }
+      .bz-score-card.final { border-color: rgba(245,180,38,0.45); }
+      .bz-score-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; margin-top: 6px; background: rgba(255,255,255,0.03); }
+      .bz-score-row.lead { background: rgba(245,180,38,0.12); }
+      .bz-score-rank { width: 26px; text-align: center; font-weight: 800; color: #9298B3; flex: none; }
+      .bz-score-name { flex: 1; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .bz-score-plus { font-size: 12px; font-weight: 800; color: #52C9BD; background: rgba(82,201,189,0.14); padding: 2px 8px; border-radius: 99px; flex: none; }
+      .bz-score-total { font-weight: 900; font-size: 18px; color: #F5B426; flex: none; min-width: 58px; text-align: end; }
+      .bz-score-total span { font-size: 11px; font-weight: 700; color: #9298B3; }
+      .bz-final-banner {
+        text-align: center; padding: 20px 16px; margin-bottom: 14px; border-radius: 20px;
+        background: radial-gradient(circle at 50% 0%, rgba(245,180,38,0.28), rgba(245,180,38,0.06) 70%);
+        border: 2px solid rgba(245,180,38,0.6);
+      }
+      .bz-final-crown { font-size: 46px; line-height: 1; animation: bzBob 1.6s ease-in-out infinite; }
+      @keyframes bzBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+      .bz-final-title { font-weight: 900; font-size: 24px; margin: 6px 0 2px; }
+      .bz-final-names { font-weight: 900; font-size: 26px; color: #F5B426; margin-top: 4px; }
+      .bz-final-pts { font-weight: 700; color: #D9D6E8; margin-top: 2px; }
+      .bz-guess-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+      .bz-guess-btn {
+        display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px;
+        border-radius: 16px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04);
+        color: #F3EFE6; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
+      }
+      .bz-guess-btn .emo { font-size: 28px; }
+      .bz-guess-btn:active { transform: scale(0.97); background: rgba(82,201,189,0.16); }
       .bz-howto-overlay {
         position: fixed; inset: 0; z-index: 60; background: rgba(11,10,31,0.86);
         backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -2587,8 +2822,17 @@ export default function App() {
           </div>
         </div>
 
+        <div className="bz-card">
+          <div className="bz-label">{s.roundsLabel}</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {ROUND_OPTIONS.map((n) => (
+              <div key={n} className={`bz-chip ${roundsTotal === n ? "active" : ""}`} onClick={() => setRoundsTotal(n)}>{n}</div>
+            ))}
+          </div>
+        </div>
+
         <div style={{ marginTop: 18 }}>
-          <button className="bz-btn" disabled={!canStart} onClick={startGame}>
+          <button className="bz-btn" disabled={!canStart} onClick={() => startGame(true)}>
             <ForwardIcon size={17} /> {s.startBtn}
           </button>
           {!canStart && <div className="bz-warn">{s.startWarning}</div>}
@@ -2877,16 +3121,96 @@ export default function App() {
   }
 
   // ==========================================================================
+  // POINTS (shared by both modes)
+  // ==========================================================================
+  // rows: [{ key, name, total, plus, isSpy }]
+  function renderScoreboard(rows, isFinal) {
+    const sorted = [...rows].sort((a, b) => b.total - a.total);
+    const top = sorted.length ? sorted[0].total : 0;
+    return (
+      <div className={`bz-card bz-score-card ${isFinal ? "final" : ""}`}>
+        <div className="bz-label">{s.scoreboardLabel}</div>
+        {sorted.map((r, i) => (
+          <div key={r.key} className={`bz-score-row ${r.total === top && top > 0 ? "lead" : ""}`}>
+            <div className="bz-score-rank">{r.total === top && top > 0 ? "👑" : i + 1}</div>
+            <div className="bz-score-name">
+              {r.name}{r.isSpy ? " 🕵️" : ""}
+            </div>
+            {r.plus > 0 && <div className="bz-score-plus" dir="ltr">+{r.plus}</div>}
+            <div className="bz-score-total">{r.total} <span>{s.pointsShort}</span></div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  function renderFinalBanner(rows) {
+    const top = Math.max(0, ...rows.map((r) => r.total));
+    const winners = rows.filter((r) => r.total === top);
+    return (
+      <div className="bz-final-banner">
+        <div className="bz-final-crown">👑</div>
+        <div className="bz-final-title">{s.gameOverTitle}</div>
+        <div className="bz-sublabel">{winners.length > 1 ? s.finalWinnersLabel : s.finalWinnerLabel}</div>
+        <div className="bz-final-names">{winners.map((w) => w.name).join(" · ")}</div>
+        <div className="bz-final-pts">{top} {s.pointsShort}</div>
+      </div>
+    );
+  }
+  function renderGuessGrid(options, onPick) {
+    return (
+      <div className="bz-guess-grid">
+        {options.map((i) => (
+          <button key={i} className="bz-guess-btn" onClick={() => onPick(i)}>
+            <span className="emo">{locs[i][1]}</span>
+            <span>{locs[i][0]}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+  function guessResultLine(caught, guess, realLoc) {
+    if (!caught) return null;
+    const has = guess !== null && guess !== undefined;
+    const right = has && Number(guess) === Number(realLoc);
+    return (
+      <div className="bz-warn" style={{ color: right ? "#F5B426" : "#9298B3", marginTop: 0, marginBottom: 12 }}>
+        {!has ? s.spyNoGuess : right ? s.spyGuessedRight(locs[guess][0]) : s.spyGuessedWrong(locs[guess][0])}
+      </div>
+    );
+  }
+
+  // offline: the caught spy's last guess
+  function renderGuess() {
+    return (
+      <div className="bz-shell">
+        <div className="bz-center" style={{ marginTop: 10 }}>
+          <div className="bz-label" style={{ color: "#52C9BD" }}>{s.spyCaughtTitle}</div>
+          <div className="bz-sublabel">{s.spyGuessPass}</div>
+          <h1 className="bz-h1">🕵️ {currentPlayerName(spyIndex)}</h1>
+          <p className="bz-tagline">{s.spyGuessIntro}</p>
+        </div>
+        {renderGuessGrid(guessOptions, submitSpyGuess)}
+      </div>
+    );
+  }
+
+  // ==========================================================================
   // END
   // ==========================================================================
   function renderEnd() {
     const { counts, spyCaught } = tally();
+    const offIsFinal = round >= roundsTotal;
+    const offScoreRows = players.map((_, i) => ({
+      key: i, name: currentPlayerName(i), total: scores[i] || 0, plus: lastPoints[i] || 0, isSpy: i === spyIndex,
+    }));
     const [locName, locIcon] = locs[locIndex];
     return (
       <div className="bz-shell">
         <div className="bz-center" style={{ marginTop: 10 }}>
-          <div className="bz-label" style={{ color: "#9298B3" }}>{s.roundResult(round)}</div>
+          <div className="bz-label" style={{ color: "#9298B3" }}>{s.roundOf(round, roundsTotal)}</div>
         </div>
+
+        {offIsFinal && renderFinalBanner(offScoreRows)}
 
         <div
           className="bz-result-banner"
@@ -2899,6 +3223,10 @@ export default function App() {
           <Trophy size={26} style={{ marginBottom: 6 }} />
           <div>{spyCaught ? s.playersWin : s.spyWins}</div>
         </div>
+
+        {guessResultLine(spyCaught, spyGuess, locIndex)}
+
+        {renderScoreboard(offScoreRows, offIsFinal)}
 
         <div className="bz-card">
           <div className="bz-row" style={{ alignItems: "center" }}>
@@ -2930,7 +3258,11 @@ export default function App() {
         </div>
 
         <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-          <button className="bz-btn" onClick={playAgain}><RotateCcw size={17} /> {s.playAgainBtn}</button>
+          {offIsFinal ? (
+            <button className="bz-btn" onClick={() => startGame(true)}><RotateCcw size={17} /> {s.newMatchBtn}</button>
+          ) : (
+            <button className="bz-btn" onClick={playAgain}><ForwardIcon size={17} /> {s.nextRoundBtn}</button>
+          )}
           <button className="bz-btn bz-btn-ghost" onClick={newGame}><X size={17} /> {s.newGameBtn}</button>
         </div>
       </div>
@@ -3150,6 +3482,13 @@ export default function App() {
               <div key={t} className={`bz-chip ${room.timerSec === t ? "active" : ""}`} onClick={() => isNetHost && netUpdateSetting({ timerSec: t })}>
                 {t === 0 ? s.timerOff : `${t}${s.timerUnit}`}
               </div>
+            ))}
+          </div>
+
+          <div className="bz-label" style={{ marginTop: 20 }}>{s.roundsLabel}</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {ROUND_OPTIONS.map((n) => (
+              <div key={n} className={`bz-chip ${(room.roundsTotal || 5) === n ? "active" : ""}`} onClick={() => isNetHost && netUpdateSetting({ roundsTotal: n })}>{n}</div>
             ))}
           </div>
 
@@ -3493,15 +3832,46 @@ export default function App() {
     );
   }
 
+  function renderNetGuess() {
+    const spy = room.players[room.spyIndex];
+    const iAmSpy = spy && spy.id === myId;
+    const chose = room.spyGuess !== null && room.spyGuess !== undefined;
+    return (
+      <div className="bz-shell">
+        {renderCloseGameBtn()}
+        <div className="bz-center" style={{ marginTop: 10 }}>
+          <div className="bz-label" style={{ color: "#52C9BD" }}>{s.spyCaughtTitle}</div>
+          <h1 className="bz-h1">🕵️ {spy?.name}</h1>
+          {iAmSpy && !chose && <p className="bz-tagline">{s.spyGuessIntro}</p>}
+        </div>
+        {iAmSpy && !chose ? (
+          renderGuessGrid(room.guessOptions || [], netSpyGuess)
+        ) : (
+          <>
+            <div className="bz-icon-circle"><RefreshCw size={22} color="#F5B426" className="bz-spin" /></div>
+            <div className="bz-warn">{s.spyGuessWaiting(spy?.name || "")}</div>
+          </>
+        )}
+      </div>
+    );
+  }
+
   function renderNetEnd() {
     const spyId = room.players[room.spyIndex]?.id;
     const { counts, spyCaught } = netTally(room.players, room.votes, spyId);
+    const roundsTotalNet = room.roundsTotal || 5;
+    const netIsFinal = (room.round || 1) >= roundsTotalNet;
+    const netScoreRows = room.players.map((p) => ({
+      key: p.id, name: p.name, total: (room.scores || {})[p.id] || 0, plus: (room.lastPoints || {})[p.id] || 0, isSpy: p.id === spyId,
+    }));
     const [locName, locIcon] = locs[room.locIndex];
     return (
       <div className="bz-shell">
         <div className="bz-center" style={{ marginTop: 10 }}>
-          <div className="bz-label" style={{ color: "#9298B3" }}>{s.roundResult(room.round)}</div>
+          <div className="bz-label" style={{ color: "#9298B3" }}>{s.roundOf(room.round || 1, roundsTotalNet)}</div>
         </div>
+
+        {netIsFinal && renderFinalBanner(netScoreRows)}
 
         <div
           className="bz-result-banner"
@@ -3514,6 +3884,10 @@ export default function App() {
           <Trophy size={26} style={{ marginBottom: 6 }} />
           <div>{spyCaught ? s.playersWin : s.spyWins}</div>
         </div>
+
+        {guessResultLine(spyCaught, room.spyGuess, room.locIndex)}
+
+        {renderScoreboard(netScoreRows, netIsFinal)}
 
         <div className="bz-card">
           <div className="bz-row" style={{ alignItems: "center" }}>
@@ -3546,7 +3920,11 @@ export default function App() {
 
         <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
           {isNetHost ? (
-            <button className="bz-btn" onClick={netPlayAgainOnline}><RotateCcw size={17} /> {s.playAgainBtn}</button>
+            netIsFinal ? (
+              <button className="bz-btn" onClick={() => netPlayAgainOnline(true)}><RotateCcw size={17} /> {s.newMatchBtn}</button>
+            ) : (
+              <button className="bz-btn" onClick={() => netPlayAgainOnline(false)}><ForwardIcon size={17} /> {s.nextRoundBtn}</button>
+            )
           ) : (
             <div className="bz-warn">{s.lobbyWaitingHost}</div>
           )}
@@ -3619,6 +3997,8 @@ export default function App() {
       content = renderNetGallery();
     } else if (netScreen === "vote") {
       content = renderNetVote();
+    } else if (netScreen === "guess") {
+      content = renderNetGuess();
     } else if (netScreen === "end") {
       content = renderNetEnd();
     } else {
@@ -3630,6 +4010,7 @@ export default function App() {
     else if (phase === "draw") content = renderDraw();
     else if (phase === "gallery") content = renderGallery();
     else if (phase === "vote") content = renderVote();
+    else if (phase === "guess") content = renderGuess();
     else content = renderEnd();
   }
 
