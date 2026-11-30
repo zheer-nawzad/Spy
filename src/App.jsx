@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   ArrowLeft, ArrowRight, Check, Users, Timer, Eye, Trophy, RotateCcw, Undo2,
-  Eraser, Pencil, Moon, Sun, Plus, Minus, X, Languages, Home, Shuffle, Sparkles, LogIn, RefreshCw,
+  Eraser, Pencil, Moon, Sun, Plus, Minus, X, Languages, Home, Shuffle, Sparkles, LogIn, RefreshCw, CircleHelp,
 } from "lucide-react";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 
@@ -132,7 +132,7 @@ const T = {
   ckb: {
     dir: "rtl",
     appTitle: "بیدۆزەرەوە",
-    tagline: "یاریەکی کۆمەڵایەتیی وێنەکێشانە. هەموو یاریزانان شوێنێکی نهێنی دەبینن جگە لە یەک کەس کە دزیارەکەیە — کاتژمێرێک بۆ وێنەکێشان، نۆرە بە خۆکاری دەگوازرێتەوە. دزیارەکەیش دەبێت خۆی بشارێتەوە.",
+    tagline: "یاریەکی کۆمەڵایەتیی وێنەکێشانە. هەموو یاریزانان شوێنێکی نهێنی دەبینن جگە لە یەک کەس کە سیخوڕەکەیە — کاتژمێرێک بۆ وێنەکێشان، نۆرە بە خۆکاری دەگوازرێتەوە. سیخوڕەکەیش دەبێت خۆی بشارێتەوە.",
     modeLabel: "دۆخی یاری",
     modeClassicTitle: "دەست بەدەست",
     modeClassicDesc: "هەر یاریزان بە تەنها وێنەی خۆی دەکێشێت.",
@@ -156,15 +156,15 @@ const T = {
     passDeviceLabel: "مۆبایل بدە بە",
     playerOfTotal: (i, n) => `یاریزانی ${i} لە ${n} — کەسی تر نابێت ئەم شاشەیە ببینێت.`,
     tapReveal: "دەست لێبدە بۆ بینینی نهێنیەکەت",
-    youAreSpy: "تۆ دزیارەکەیت",
+    youAreSpy: "تۆ سیخوڕەکەیت",
     spyHint: "بە وردی سەیری وێنەکان بکە و خۆت بشارەوە.",
     spyClueLabel: "کلیلی گشتی بۆ تۆ",
-    locationHint: "کلیلێک وێنا بکە — بۆ هاوڕێکانت ڕوون بێت، بۆ دزیارەکە تێکەڵ بێت.",
+    locationHint: "کلیلێک وێنا بکە — بۆ هاوڕێکانت ڕوون بێت، بۆ سیخوڕەکە تێکەڵ بێت.",
     gotItReady: "تێگەیشتم، ئامادەم",
     classicDrawIntro: "وێنە تایبەتیەکەت بکێشە.",
     relayDrawIntro: "تۆ تەنها یەک هێڵ زیاد دەکەیت بۆ تەختەی هاوبەش.",
     startDrawingBtn: (name) => `من ${name}م، دەست بە وێنەکێشان دەکەم`,
-    reminderSpy: "🕵️ تۆ دزیارەکەیت",
+    reminderSpy: "🕵️ تۆ سیخوڕەکەیت",
     submitDrawing: "ناردنی وێنە",
     relayStrokeHint: "یەک هێڵ بکێشە — کاتێک پەنجەت هەڵدەگریت، نۆرە بەخۆکاری بۆ یاریزانی داهاتوو دەگوازرێتەوە.",
     lineLabel: "هێڵ",
@@ -172,24 +172,63 @@ const T = {
     homeBtn: "سەرەکی",
     galleryLabel: "پێشانگا",
     galleryTitle: "سەیری وێنەکان بکە",
-    gallerySubtitle: "مۆبایلەکە بگوازەوە و باسی بکەن — دواتر دەنگ بدەن بۆ دزیارەکە.",
+    gallerySubtitle: "مۆبایلەکە بگوازەوە و باسی بکەن — دواتر دەنگ بدەن بۆ سیخوڕەکە.",
     sharedBoardLabel: "تەختەی هاوبەش",
     turnOrderLabel: "ڕیزبەندی نۆرەکان:",
     startVotingBtn: "دەستپێکردنی دەنگدان",
-    whoIsSpy: "پێت وایە کێ دزیارەکەیە؟",
+    whoIsSpy: "پێت وایە کێ سیخوڕەکەیە؟",
     roundResult: (n) => `ئەنجامی خولی ${n}`,
     playersWin: "یاریزانەکان بردیانەوە!",
-    spyWins: "دزیارەکە بردیەوە!",
+    spyWins: "سیخوڕەکە بردیەوە!",
     locationWasLabel: "شوێنەکە ئەمە بوو",
-    spyWasLabel: "دزیارەکە ئەمە بوو",
+    spyWasLabel: "سیخوڕەکە ئەمە بوو",
     votesLabel: "دەنگەکان",
     playAgainBtn: "دووبارە یاریکردن، هەمان یاریزان",
     newGameBtn: "یاریەکی نوێ",
     playerDefault: (i) => `یاریزانی ${i}`,
     langToggle: "English",
+    // -- how to play --
+    howToBtn: "چۆن یاری بکەم؟",
+    howToDesc: "ڕێنمایی و ڕۆڵەکانی یاری",
+    howToTitle: "ڕێنمایی یاریکردن",
+    howToClose: "تێگەیشتم",
+    howTo: [
+      { title: "🎯 ئامانجی یاری", items: [
+        "هەموو یاریزانان یەک شوێنی نهێنی دەزانن، تەنها یەک کەس نەبێت: سیخوڕ.",
+        "هەمووان وێنەیەک دەکێشن پەیوەست بە شوێنەکە، پاشان دەنگ دەدەن بۆ دۆزینەوەی سیخوڕ.",
+      ] },
+      { title: "🎭 ڕۆڵەکان", items: [
+        "👥 یاریزان: شوێنەکە دەزانیت. شتێک بکێشە کە پەیوەندی بە شوێنەکەوە هەبێت — بەڵام زۆر ڕوونی مەکە، با سیخوڕ شوێنەکە نەزانێت.",
+        "🕵️ سیخوڕ: شوێنەکە نازانیت. سەیری وێنەکانی ئەوانی تر بکە، شتێک بکێشە کە لەگەڵیان بگونجێت و خۆت بشارەوە.",
+      ] },
+      { title: "📱 یاری لەسەر یەک مۆبایل", numbered: true, items: [
+        "ژمارەی یاریزانان (٣ تا ١٠) و ناوەکان دابنێ، پاشان «دەستپێکردن» دابگرە.",
+        "مۆبایلەکە بە نۆرە بدە بە هەر یاریزانێک. دەست لە کارتەکە بدە، نهێنیەکەت ببینە و بە کەسی تری پیشان مەدە.",
+        "هەر یاریزانێک بە نۆرە وێنەکەی دەکێشێت و دەینێرێت. سیخوڕ کلیلێکی گشتی وەردەگرێت بۆ یارمەتی.",
+        "هەمووان پێکەوە سەیری وێنەکان دەکەن و باسی دەکەن.",
+        "مۆبایلەکە بە نۆرە دەگوازرێتەوە و هەر کەسێک دەنگ دەدات بۆ ئەو کەسەی پێی وایە سیخوڕە.",
+      ] },
+      { title: "🌐 یاری ئۆنلاین", numbered: true, items: [
+        "یەک کەس «دروستکردنی ژوور» دادەگرێت و کۆدە ٤ پیتییەکە دەدات بە هاوڕێکانی.",
+        "ئەوانی تر «چوونە ژوورێک» دادەگرن و کۆدەکە دەنووسن. لانیکەم ٣ کەس پێویستە.",
+        "خاوەنی ژوور دۆخی یاری و کات هەڵدەبژێرێت و یاریەکە دەست پێدەکات.",
+        "هەر کەسێک لەسەر مۆبایلی خۆی نهێنیەکەی دەبینێت و «ئامادەم» دادەگرێت.",
+        "هەمووان لە یەک کاتدا وێنە دەکێشن و دەینێرن. ئەگەر کات تەواو بێت، وێنەکە خۆکارانە دەنێردرێت.",
+        "لە دۆخی «دەست بەدەست»دا، سیخوڕ تەنها یەک جار دەتوانێت بۆ ٥ چرکە بە زیندوویی سەیری وێنەکێشانی یاریزانێک بکات.",
+        "پاشان وێنەکان پیشان دەدرێن و هەر کەسێک لە مۆبایلی خۆیەوە دەنگ دەدات.",
+      ] },
+      { title: "🎨 دوو دۆخی یاری", items: [
+        "دەست بەدەست: هەر یاریزانێک وێنەی تایبەتی خۆی دەکێشێت.",
+        "تەختەی هاوبەش: هەمووان بە نۆرە لەسەر یەک تەختە دەکێشن — لە هەر نۆرەیەکدا تەنها یەک هێڵ.",
+      ] },
+      { title: "🏆 کێ دەباتەوە؟", items: [
+        "ئەگەر زۆرترین دەنگ بۆ سیخوڕ بێت، یاریزانەکان دەیبەنەوە.",
+        "ئەگەر نا — یان دەنگەکان یەکسان بن — سیخوڕ دەیباتەوە.",
+      ] },
+    ],
     // -- online --
     menuTitle: "بیدۆزەرەوە",
-    heroSub: "وێنە بکێشە و دزیارەکە بدۆزەرەوە",
+    heroSub: "وێنە بکێشە و سیخوڕەکە بدۆزەرەوە",
     playOfflineTitle: "یاری لەسەر یەک مۆبایل",
     playOfflineDesc: "مۆبایلەکە بگۆڕنەوە نێوان یاریزانان.",
     playOnlineTitle: "یاری ئۆنلاین",
@@ -292,6 +331,45 @@ const T = {
     newGameBtn: "New game",
     playerDefault: (i) => `Player ${i}`,
     langToggle: "کوردی",
+    // -- how to play --
+    howToBtn: "How to play?",
+    howToDesc: "Rules and roles of the game",
+    howToTitle: "How to play",
+    howToClose: "Got it",
+    howTo: [
+      { title: "🎯 The goal", items: [
+        "Everyone knows the same secret place — except one person: the Spy.",
+        "Everyone draws something about the place, then you all vote to find the Spy.",
+      ] },
+      { title: "🎭 The roles", items: [
+        "👥 Player: you know the place. Draw something connected to it — but not too obvious, so the Spy can't guess it.",
+        "🕵️ Spy: you don't know the place. Watch the others' drawings, draw something that fits in, and don't get caught.",
+      ] },
+      { title: "📱 Play on one device", numbered: true, items: [
+        "Set the number of players (3 to 10) and their names, then press Start.",
+        "Pass the phone to each player in turn. Tap the card, see your secret, and don't show it to anyone.",
+        "Each player draws their picture in turn and sends it. The Spy gets a general clue to help.",
+        "Look at all the drawings together and talk about them.",
+        "Pass the phone around again — each person votes for who they think the Spy is.",
+      ] },
+      { title: "🌐 Play online", numbered: true, items: [
+        "One person presses \"Create a room\" and shares the 4-letter code with friends.",
+        "Others press \"Join a room\" and type the code. You need at least 3 people.",
+        "The room host picks the game mode and timer, then starts the game.",
+        "Everyone sees their own secret on their own phone and presses \"I'm ready\".",
+        "Everyone draws at the same time and sends it. If time runs out, the drawing is sent automatically.",
+        "In Pass & Play mode, the Spy can watch one player draw live for 5 seconds — only once.",
+        "Then the drawings are shown and everyone votes from their own phone.",
+      ] },
+      { title: "🎨 Two game modes", items: [
+        "Pass & Play: each player draws their own picture.",
+        "Shared Board: everyone draws on one board, taking turns — one line per turn.",
+      ] },
+      { title: "🏆 Who wins?", items: [
+        "If the Spy gets the most votes, the players win.",
+        "If not — or if the votes are tied — the Spy wins.",
+      ] },
+    ],
     // -- online --
     menuTitle: "Bidozerawa",
     heroSub: "Draw it, then catch the spy",
@@ -738,6 +816,7 @@ export default function App() {
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [netScreen, setNetScreen] = useState("landing"); // landing | create | join | (then mirrors room.phase)
   const [netLandingStep, setNetLandingStep] = useState("choose"); // choose | create | join
+  const [showHowTo, setShowHowTo] = useState(false);
   const [room, setRoom] = useState(null);
   const [roomCode, setRoomCode] = useState(SAVED_SESSION.appMode === "online" ? SAVED_SESSION.roomCode || "" : "");
   const [netError, setNetError] = useState("");
@@ -2242,6 +2321,31 @@ export default function App() {
         backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
         display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
       }
+      .bz-howto-overlay {
+        position: fixed; inset: 0; z-index: 60; background: rgba(11,10,31,0.86);
+        backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        animation: bzFadeIn .2s ease;
+      }
+      .bz-howto-sheet {
+        width: 100%; max-width: 480px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+        display: flex; flex-direction: column;
+        background: linear-gradient(180deg, #1B1935 0%, #131129 100%);
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 22px; padding: 18px;
+        box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+      }
+      .bz-howto-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+      .bz-howto-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px 4px; }
+      .bz-howto-sec { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.06); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+      .bz-howto-title { font-weight: 800; font-size: 16px; margin-bottom: 8px; color: #F5B426; }
+      .bz-howto-item { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.7; color: #D9D6E8; margin-top: 6px; }
+      .bz-howto-mark { flex: none; color: #52C9BD; font-weight: 800; min-width: 10px; text-align: center; }
+      .bz-howto-mark.num {
+        width: 24px; height: 24px; border-radius: 50%; background: rgba(82,201,189,0.16);
+        display: inline-flex; align-items: center; justify-content: center; font-size: 13px; margin-top: 2px;
+      }
+      .bz-menu-icon.purple { background: linear-gradient(180deg, #B9B4FF, #7C74F0); color: #140F3A; }
+      @keyframes bzFadeIn { from { opacity: 0; } to { opacity: 1; } }
       .bz-spin { animation: bzSpin 1s linear infinite; }
       @keyframes bzSpin { to { transform: rotate(360deg); } }
       .bz-live-dot { width: 11px; height: 11px; border-radius: 50%; background: #E1594F; box-shadow: 0 0 0 0 rgba(225,89,79,0.7); animation: bzLive 1.2s infinite; flex: none; }
@@ -2373,6 +2477,9 @@ export default function App() {
             </div>
             <div className="bz-topbtn" onClick={() => setLang((l) => (l === "ckb" ? "en" : "ckb"))}>
               <Languages size={15} /> {s.langToggle}
+            </div>
+            <div className="bz-topbtn" onClick={() => setShowHowTo(true)} title={s.howToTitle}>
+              <CircleHelp size={15} />
             </div>
           </div>
           <h1 className="bz-h1" style={{ fontSize: 20 }}>{s.appTitle}</h1>
@@ -2866,6 +2973,15 @@ export default function App() {
           </div>
           <div className="bz-menu-arrow"><ForwardIcon size={17} /></div>
         </div>
+
+        <div className="bz-card bz-menu-choice bz-howto-card" onClick={() => setShowHowTo(true)}>
+          <div className="bz-menu-icon purple"><CircleHelp size={26} /></div>
+          <div style={{ flex: 1 }}>
+            <div className="bz-menu-title">{s.howToBtn}</div>
+            <div className="bz-sublabel">{s.howToDesc}</div>
+          </div>
+          <div className="bz-menu-arrow"><ForwardIcon size={17} /></div>
+        </div>
       </div>
     );
   }
@@ -2886,6 +3002,9 @@ export default function App() {
             <BackIcon size={15} /> {s.netBack}
           </button>
           <h1 className="bz-h1" style={{ fontSize: 20 }}>{title}</h1>
+          <button className="bz-topbtn" onClick={() => setShowHowTo(true)} title={s.howToTitle}>
+            <CircleHelp size={15} />
+          </button>
         </div>
 
         {storageMissing && <div className="bz-warn" style={{ color: "#FF5D6C" }}>{s.missingStorage}</div>}
@@ -3438,6 +3557,39 @@ export default function App() {
   }
 
   // ==========================================================================
+  function renderHowTo() {
+    if (!showHowTo) return null;
+    return (
+      <div className="bz-howto-overlay" onClick={() => setShowHowTo(false)}>
+        <div className="bz-howto-sheet" dir={dir} onClick={(e) => e.stopPropagation()}>
+          <div className="bz-howto-head">
+            <SpyEmblem size={44} />
+            <h2 className="bz-h1" style={{ fontSize: 22, margin: 0, flex: 1 }}>{s.howToTitle}</h2>
+            <div className="bz-topbtn" onClick={() => setShowHowTo(false)}><X size={16} /></div>
+          </div>
+          <div className="bz-howto-body">
+            {s.howTo.map((sec) => (
+              <div className="bz-howto-sec" key={sec.title}>
+                <div className="bz-howto-title">{sec.title}</div>
+                {sec.items.map((it, i) => (
+                  <div className="bz-howto-item" key={i}>
+                    <span className={`bz-howto-mark ${sec.numbered ? "num" : ""}`}>
+                      {sec.numbered ? (lang === "ckb" ? "١٢٣٤٥٦٧٨٩"[i] : i + 1) : "•"}
+                    </span>
+                    <span>{it}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          <button className="bz-btn" style={{ marginTop: 14 }} onClick={() => setShowHowTo(false)}>
+            <Check size={17} /> {s.howToClose}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   let content;
   if (appMode === "menu") {
     content = renderMenu();
@@ -3486,6 +3638,7 @@ export default function App() {
       {stylesEl}
       <GameBackground />
       {content}
+      {renderHowTo()}
     </div>
   );
 }
